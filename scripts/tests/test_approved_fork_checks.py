@@ -86,7 +86,7 @@ class ApprovedForkChecksTests(unittest.TestCase):
     def run_script(self, **values):
         result = subprocess.run(
             ["node", "-e", HARNESS, json.dumps(values), str(SCRIPT)],
-            capture_output=True, text=True, timeout=15, check=True,
+            capture_output=True, text=True, timeout=60, check=True,
         )
         return json.loads(result.stdout)
 

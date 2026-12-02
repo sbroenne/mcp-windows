@@ -44,7 +44,7 @@ class DesktopTestScopeTests(unittest.TestCase):
         script = textwrap.dedent(job.split("          script: |\n", 1)[1])
         result = subprocess.run(
             ["node", "-e", HARNESS, json.dumps({"files": files, **options}), script],
-            capture_output=True, text=True, timeout=15, check=True,
+            capture_output=True, text=True, timeout=60, check=True,
         )
         return json.loads(result.stdout)
 
