@@ -18,6 +18,16 @@
 
 ## Test Harnesses
 
+Automatic desktop runs are for application code, desktop tests/assets, and
+build/dependency changes. Workflow, helper-script, documentation, VS Code extension,
+and model-evaluation changes alone must not start the desktop runner. Keep the required
+gate active with an explicit not-needed result; do not filter out the entire workflow
+and leave the required check missing. Change detection uses the event's exact commits,
+counts renames and deletions, and never skips tests after an API failure or potentially
+truncated file list. Manual scopes and full approved-fork runs remain available.
+Keep change detection and the required gate outside the shared desktop lock. Only
+`windows-desktop-worker.yml` holds it, covering startup, tests, cleanup, and reporting.
+
 The shared Windows UI workflow allows one running workflow and one pending workflow.
 `cancel-in-progress: false` does not preserve multiple pending runs: a new trigger can
 replace an earlier pending validation. Coordinate PR creation, pushes to open PRs, and

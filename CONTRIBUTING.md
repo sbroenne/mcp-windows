@@ -180,6 +180,19 @@ Types:
 
 ## Testing
 
+Automatic desktop tests run only when a PR changes application code, desktop-test
+code or assets, or build/dependency files. Workflow, helper-script, documentation,
+VS Code extension, and model-evaluation changes alone use their normal checks
+without starting the Windows desktop. The required **PR integration tests** check
+explicitly reports when desktop tests are not needed. It fails if change detection
+fails. Renames and deletions count; diffs of 300 files or more still require desktop
+tests because GitHub may not return every changed file.
+Quick checks stay outside the shared desktop queue. Only the reusable desktop worker
+holds that queue slot, from runner startup through VM cleanup and result reporting.
+
+Manual runs keep their selected scope. Approved fork runs always require the full
+desktop suite, even if an automatic run would not need it.
+
 ### Maintainer-approved desktop tests for fork PRs
 
 Keep the contributor's PR and discussion. Do not open a replacement PR or push to
@@ -219,8 +232,9 @@ permission to request cloud tokens. Separate hosted jobs start and stop the VM. 
 never run contributor code. The temporary branch does not become a replacement PR.
 
 The original PR receives the required **PR integration tests** commit status on the
-tested merge commit. The automatic fork job uses a different name, **Fork desktop
-approval required**, so it cannot satisfy that requirement without approved tests.
+tested merge commit. When desktop tests are needed, the automatic fork job uses a
+different name, **Fork desktop approval required**, so it cannot satisfy that
+requirement without approved tests.
 GitHub evaluates the merge commit when it has checks. Reporting only on the fork head,
 or using the manual run's own job check, would not reliably meet that requirement.
 The run link records the reviewed head, base, and tested merge.

@@ -230,21 +230,27 @@ class ApprovedForkChecksTests(unittest.TestCase):
 
     def test_workflow_keeps_fork_code_out_of_privileged_jobs(self):
         workflow = (ROOT / ".github/workflows/integration-tests.yml").read_text()
-        start_job = workflow.split("\n  start-runner:\n")[1].split(
+        worker = (ROOT / ".github/workflows/windows-desktop-worker.yml").read_text()
+        start_job = worker.split("\n  start-runner:\n")[1].split(
             "\n  integration-tests:\n")[0]
-        test_job = workflow.split("\n  integration-tests:\n")[1].split(
-            "\n  integration-gate:\n")[0]
-        deallocate_job = workflow.split("\n  deallocate-runner:\n")[1].split(
+        test_job = worker.split("\n  integration-tests:\n")[1].split(
+            "\n  deallocate-runner:\n")[0]
+        deallocate_job = worker.split("\n  deallocate-runner:\n")[1].split(
             "\n  report-fork:\n")[0]
-        prepare_job = workflow.split("\n  prepare-fork:\n")[1].split(
+        prepare_job = worker.split("\n  prepare-fork:\n")[1].split(
             "\n  start-runner:\n")[0]
-        reporter = workflow.split("\n  report-fork:\n")[1]
+        reporter = worker.split("\n  report-fork:\n")[1]
         self.assertIn("contents: read", test_job)
         self.assertNotIn("id-token: write", test_job)
         self.assertNotIn("secrets.", test_job)
         self.assertNotIn("environment:", test_job)
         self.assertIn("persist-credentials: false", test_job)
         self.assertIn("needs.prepare-fork.outputs.temporary_ref", test_job)
+        self.assertIn(
+            "ref: ${{ needs.prepare-fork.outputs.temporary_ref && "
+            "format('refs/{0}', needs.prepare-fork.outputs.temporary_ref) || github.sha }}",
+            test_job,
+        )
         self.assertIn("needs.prepare-fork.result == 'success'", start_job)
         self.assertIn("needs.start-runner.result != 'skipped'", deallocate_job)
         self.assertLess(prepare_job.index("test \"$GITHUB_REF\""),
@@ -257,11 +263,11 @@ class ApprovedForkChecksTests(unittest.TestCase):
         self.assertIn("package-manager-cache: ${{ needs.prepare-fork.result != 'success' }}",
                       test_job)
         self.assertIn("Fork desktop approval required", workflow)
-        self.assertIn("statuses: write", workflow)
-        self.assertNotIn("pull_request_target", workflow)
-        self.assertIn("group: windows-ui-integration-tests", workflow)
-        self.assertIn("cancel-in-progress: false", workflow)
-        self.assertIn("github.workflow_sha", workflow)
+        self.assertIn("statuses: write", worker)
+        self.assertNotIn("pull_request_target", workflow + worker)
+        self.assertIn("group: windows-ui-integration-tests", worker)
+        self.assertIn("cancel-in-progress: false", worker)
+        self.assertIn("github.workflow_sha", worker)
         self.assertIn("TEST_SCOPE:", test_job)
         self.assertIn("inputs.scope", test_job)
 
