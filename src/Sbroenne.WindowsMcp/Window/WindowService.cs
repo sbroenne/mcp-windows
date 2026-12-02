@@ -54,7 +54,7 @@ public sealed class WindowService
     /// <param name="activator">Window activator service.</param>
     /// <param name="monitorService">Monitor service for multi-monitor support.</param>
     /// <param name="secureDesktopDetector">Secure desktop detector.</param>
-    /// <param name="automationService">UI automation service for dialog dismissal.</param>
+    /// <param name="automationService">UI automation service for dialog dismissal and root window IDs.</param>
     public WindowService(
         WindowEnumerator enumerator,
         WindowActivator activator,
@@ -99,6 +99,10 @@ public sealed class WindowService
             var windows = includeUntitled
                 ? await _enumerator.EnumerateLaunchWindowsAsync(cancellationToken)
                 : await _enumerator.EnumerateWindowsAsync(filter, useRegex, includeAllDesktops, cancellationToken);
+            if (!includeUntitled)
+            {
+                windows = await AddAutomationIdsAsync(windows, cancellationToken);
+            }
             return WindowManagementResult.CreateListSuccess(windows);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -119,6 +123,7 @@ public sealed class WindowService
         try
         {
             var windows = await _enumerator.FindWindowsAsync(title, processName, useRegex, cancellationToken);
+            windows = await AddAutomationIdsAsync(windows, cancellationToken);
             return WindowManagementResult.CreateListSuccess(windows);
         }
         catch (System.Text.RegularExpressions.RegexParseException ex)
@@ -133,6 +138,30 @@ public sealed class WindowService
                 WindowManagementErrorCode.EnumerationFailed,
                 $"Failed to find windows: {ex.Message}");
         }
+    }
+
+    private async Task<IReadOnlyList<WindowInfo>> AddAutomationIdsAsync(
+        IReadOnlyList<WindowInfo> windows, CancellationToken cancellationToken)
+    {
+        var result = new List<WindowInfo>(windows.Count);
+        foreach (var window in windows)
+        {
+            result.Add(await AddAutomationIdAsync(window, cancellationToken));
+        }
+        return result;
+    }
+
+    private async Task<WindowInfo> AddAutomationIdAsync(WindowInfo window, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_automationService is null)
+        {
+            return window;
+        }
+
+        var automationId = await _automationService.GetWindowAutomationIdAsync(
+            nint.Parse(window.Handle, System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
+        return window with { AutomationId = automationId };
     }
 
     /// <inheritdoc/>
@@ -638,7 +667,8 @@ public sealed class WindowService
                 var windows = await _enumerator.FindWindowsAsync(title, null, useRegex, cancellationToken);
                 if (windows.Count > 0)
                 {
-                    return WindowManagementResult.CreateWindowSuccess(windows[0]);
+                    var window = await AddAutomationIdAsync(windows[0], cancellationToken);
+                    return WindowManagementResult.CreateWindowSuccess(window);
                 }
             }
             catch (System.Text.RegularExpressions.RegexParseException ex)

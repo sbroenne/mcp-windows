@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using Sbroenne.WindowsMcp.Capture;
@@ -77,6 +78,33 @@ public sealed partial class UIAutomationService : IDisposable
     public void Dispose()
     {
         // No owned resources to release here; see summary.
+    }
+
+    internal async Task<string?> GetWindowAutomationIdAsync(nint handle, CancellationToken cancellationToken)
+    {
+        var automationId = await _staThread.ExecuteAsync(() =>
+        {
+            try
+            {
+                var element = Uia.Automation.ElementFromHandle(handle);
+                if (element is null)
+                {
+                    LogWindowAutomationIdUnavailable(_logger, handle, null);
+                    return null;
+                }
+
+                return element.CurrentAutomationId;
+            }
+            catch (Exception ex) when (
+                COMExceptionHelper.IsExpectedElementFailure(ex) ||
+                ex is COMException com && (COMExceptionHelper.IsAccessDenied(com) || COMExceptionHelper.IsProviderTimeout(com)))
+            {
+                LogWindowAutomationIdUnavailable(_logger, handle, ex);
+                return null;
+            }
+        }, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return automationId;
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
