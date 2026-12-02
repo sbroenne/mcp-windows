@@ -28,6 +28,17 @@ Do not mix queue policies across active branches: a trial of `queue: max` was ac
 but canceled during runner startup when another branch submitted work. Changing the
 queue policy needs a separate coordinated rollout, not an assumption that work is safe.
 
+For fork PRs, use the maintainer-approved path in
+[CONTRIBUTING.md](../CONTRIBUTING.md#maintainer-approved-desktop-tests-for-fork-prs).
+Dispatch the trusted default-branch workflow with the explicitly reviewed full head
+SHA and `scope=all`. It tests an internal temporary ref at the exact current merge,
+reports the required status to the original PR, and removes only its own ref.
+Any head, base, or merge change needs fresh approval. Never run fork workflow
+definitions with write access or cloud credentials, and never replace the contributor PR.
+The deterministic guard tests are
+`python -m unittest scripts.tests.test_approved_fork_checks`; they need Node.js but no
+GitHub credentials, model calls, or desktop access.
+
 ### Fresh CLI/MCP Usage Evaluations
 
 All model-driven tests and benchmarks must use `sbroenne/pytest-skill-engineering`,

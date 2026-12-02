@@ -12,6 +12,8 @@ on:
       - 'scripts/update_star_history.py'
       - 'scripts/validate_npm_lockfiles.py'
       - 'scripts/tests/test_validate_npm_lockfiles.py'
+      - 'scripts/approved-fork-checks.cjs'
+      - 'scripts/tests/test_approved_fork_checks.py'
       - 'scripts/maintain_windows_runner.py'
       - 'scripts/tests/test_maintain_windows_runner.py'
       - 'scripts/tests/test_runner_update_worker.ps1'
@@ -128,6 +130,10 @@ jobs:
     - name: Test npm Lockfile Guard
       timeout-minutes: 2
       run: python -m unittest scripts.tests.test_validate_npm_lockfiles
+
+    - name: Test fork approval without GitHub or desktop access
+      timeout-minutes: 2
+      run: python -m unittest scripts.tests.test_approved_fork_checks
 
     - name: Test runner maintenance without changing Windows
       timeout-minutes: 2

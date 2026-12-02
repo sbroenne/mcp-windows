@@ -24,10 +24,17 @@ on:
           - winui
           - electron
           - chromium
+      fork_pr:
+        description: 'Optional: fork PR number to approve (requires fork_sha and scope=all)'
+        required: false
+        type: string
+      fork_sha:
+        description: 'Optional: full reviewed fork head SHA (requires fork_pr)'
+        required: false
+        type: string
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: windows-ui-integration-tests
@@ -38,9 +45,50 @@ env:
   AZURE_VM_NAME: vm-windows-mcp-runner
 
 jobs:
+  prepare-fork:
+    name: Validate maintainer approval
+    if: github.event_name == 'workflow_dispatch' && (inputs.fork_pr != '' || inputs.fork_sha != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      statuses: write
+      pull-requests: read
+    outputs:
+      temporary_ref: ${{ steps.approval.outputs.temporary_ref }}
+      merge_sha: ${{ steps.approval.outputs.merge_sha }}
+      base_sha: ${{ steps.approval.outputs.base_sha }}
+      fork_id: ${{ steps.approval.outputs.fork_id }}
+      ref_created: ${{ steps.approval.outputs.ref_created }}
+    steps:
+      - name: Require trusted default-branch orchestration
+        env:
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: |
+          test "$GITHUB_REF" = "$DEFAULT_REF"
+          test "$GITHUB_WORKFLOW_REF" = "$GITHUB_REPOSITORY/.github/workflows/integration-tests.yml@$DEFAULT_REF"
+      - name: Checkout trusted orchestration
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Approve the exact fork commit
+        id: approval
+        uses: actions/github-script@v8
+        env:
+          WINDOWS_UI_RUNNER_ENABLED: ${{ vars.WINDOWS_UI_RUNNER_ENABLED }}
+        with:
+          script: |
+            await require('./scripts/approved-fork-checks.cjs')({
+              github, context, core, mode: 'prepare'
+            });
+
   start-runner:
     name: Start Windows UI runner
+    needs: prepare-fork
     if: >-
+      always() && !cancelled() &&
+      (needs.prepare-fork.result == 'success' || needs.prepare-fork.result == 'skipped') &&
       vars.WINDOWS_UI_RUNNER_ENABLED == 'true' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.actor != 'dependabot[bot]' &&
@@ -48,6 +96,9 @@ jobs:
       github.event.pull_request.draft == false))
     runs-on: ubuntu-latest
     environment: windows-ui-runner
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Azure login
         uses: azure/login@v3
@@ -161,9 +212,14 @@ jobs:
 
   integration-tests:
     name: Windows UI integration suite
-    needs: start-runner
+    needs: [prepare-fork, start-runner]
+    if: >-
+      always() && !cancelled() && needs.start-runner.result == 'success' &&
+      (needs.prepare-fork.result == 'success' || needs.prepare-fork.result == 'skipped')
     runs-on: [self-hosted, windows, x64, windows-ui]
     timeout-minutes: 180
+    permissions:
+      contents: read
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
@@ -172,6 +228,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare-fork.outputs.temporary_ref || github.sha }}
+          persist-credentials: false
+
+      - name: Verify the approved checkout
+        if: needs.prepare-fork.result == 'success'
+        shell: pwsh
+        env:
+          APPROVED_MERGE_SHA: ${{ needs.prepare-fork.outputs.merge_sha }}
+        run: |
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:APPROVED_MERGE_SHA) {
+            throw 'The checkout does not match the approved test merge.'
+          }
 
       - name: Setup Python for Lockfile Checks
         uses: actions/setup-python@v7
@@ -191,7 +261,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
+          cache: ${{ needs.prepare-fork.result != 'success' && 'npm' || '' }}
+          package-manager-cache: ${{ needs.prepare-fork.result != 'success' }}
           cache-dependency-path: tests/Sbroenne.WindowsMcp.Tests/Integration/ElectronHarness/package-lock.json
 
       - name: Verify interactive desktop prerequisites
@@ -309,7 +380,7 @@ jobs:
             ForEach-Object { Stop-Process -Id $_.Id -Force }
 
   integration-gate:
-    name: PR integration tests
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'Fork desktop approval required' || 'PR integration tests' }}
     if: always()
     needs: [start-runner, integration-tests]
     runs-on: ubuntu-latest
@@ -331,7 +402,7 @@ jobs:
 
           if ($env:GITHUB_EVENT_NAME -eq "pull_request" -and
               $env:PR_HEAD_REPOSITORY -ine $env:GITHUB_REPOSITORY) {
-            throw "Fork pull requests cannot execute untrusted code on the self-hosted runner. Move the reviewed commit to a repository branch before merging."
+            throw "Desktop tests need maintainer approval for this exact fork commit. See CONTRIBUTING.md; the required PR integration tests status is reported by the approved run."
           }
 
           if ($env:GITHUB_EVENT_NAME -eq "pull_request" -and
@@ -348,14 +419,18 @@ jobs:
     name: Deallocate Windows UI runner
     if: >-
       always() &&
+      needs.start-runner.result != 'skipped' &&
       vars.WINDOWS_UI_RUNNER_ENABLED == 'true' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.actor != 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.draft == false))
-    needs: [start-runner, integration-tests]
+    needs: [prepare-fork, start-runner, integration-tests]
     runs-on: ubuntu-latest
     environment: windows-ui-runner
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Azure login
         uses: azure/login@v3
@@ -369,3 +444,38 @@ jobs:
           az vm deallocate
           --resource-group "$AZURE_RESOURCE_GROUP"
           --name "$AZURE_VM_NAME"
+
+  report-fork:
+    name: Report approved fork result and remove temporary ref
+    if: always() && needs.prepare-fork.outputs.ref_created == 'true'
+    needs: [prepare-fork, start-runner, integration-tests, deallocate-runner]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      statuses: write
+      pull-requests: read
+    steps:
+      - name: Checkout trusted orchestration
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Report the exact tested merge and clean up
+        uses: actions/github-script@v8
+        env:
+          WINDOWS_UI_RUNNER_ENABLED: ${{ vars.WINDOWS_UI_RUNNER_ENABLED }}
+          TEMPORARY_REF: ${{ needs.prepare-fork.outputs.temporary_ref }}
+          REF_CREATED: ${{ needs.prepare-fork.outputs.ref_created }}
+          APPROVED_MERGE_SHA: ${{ needs.prepare-fork.outputs.merge_sha }}
+          APPROVED_BASE_SHA: ${{ needs.prepare-fork.outputs.base_sha }}
+          APPROVED_FORK_ID: ${{ needs.prepare-fork.outputs.fork_id }}
+          PREPARE_RESULT: ${{ needs.prepare-fork.result }}
+          START_RESULT: ${{ needs.start-runner.result }}
+          TEST_RESULT: ${{ needs.integration-tests.result }}
+          DEALLOCATE_RESULT: ${{ needs.deallocate-runner.result }}
+        with:
+          script: |
+            await require('./scripts/approved-fork-checks.cjs')({
+              github, context, core, mode: 'finish'
+            });
