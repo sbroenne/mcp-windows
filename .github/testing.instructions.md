@@ -18,6 +18,16 @@
 
 ## Test Harnesses
 
+Automatic desktop runs are for application code, desktop tests/assets, and
+build/dependency changes. Workflow, helper-script, documentation, VS Code extension,
+and model-evaluation changes alone must not start the desktop runner. Keep the required
+gate active with an explicit not-needed result; do not filter out the entire workflow
+and leave the required check missing. Change detection uses the event's exact commits,
+counts renames and deletions, and never skips tests after an API failure or potentially
+truncated file list. Manual scopes and full approved-fork runs remain available.
+Keep change detection and the required gate outside the shared desktop lock. Only
+`windows-desktop-worker.yml` holds it, covering startup, tests, cleanup, and reporting.
+
 The shared Windows UI workflow allows one running workflow and one pending workflow.
 `cancel-in-progress: false` does not preserve multiple pending runs: a new trigger can
 replace an earlier pending validation. Coordinate PR creation, pushes to open PRs, and
@@ -27,6 +37,17 @@ owner publishes or dispatches work. A run starting is not permission to queue an
 Do not mix queue policies across active branches: a trial of `queue: max` was accepted
 but canceled during runner startup when another branch submitted work. Changing the
 queue policy needs a separate coordinated rollout, not an assumption that work is safe.
+
+For fork PRs, use the maintainer-approved path in
+[CONTRIBUTING.md](../CONTRIBUTING.md#maintainer-approved-desktop-tests-for-fork-prs).
+Dispatch the trusted default-branch workflow with the explicitly reviewed full head
+SHA and `scope=all`. It tests an internal temporary ref at the exact current merge,
+reports the required status to the original PR, and removes only its own ref.
+Any head, base, or merge change needs fresh approval. Never run fork workflow
+definitions with write access or cloud credentials, and never replace the contributor PR.
+The deterministic guard tests are
+`python -m unittest scripts.tests.test_approved_fork_checks`; they need Node.js but no
+GitHub credentials, model calls, or desktop access.
 
 ### Fresh CLI/MCP Usage Evaluations
 
