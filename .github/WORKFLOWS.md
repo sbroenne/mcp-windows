@@ -16,7 +16,7 @@ This directory contains GitHub Actions workflows and maintenance scripts for the
 - **script-checks.yml** - Tests repository scripts, npm lockfiles, and usage-evaluation code when those files or workflows change
 - **codeql-analysis.yml** - Security code scanning
 - **dependency-review.yml** - Dependency vulnerability scanning
-- **llm-tests.yml** - LLM integration tests (runs on schedule)
+- **llm-tests.yml** - LLM integration tests (run manually for all scenarios or one selected scenario)
 - **jekyll-gh-pages.yml** - GitHub Pages documentation
 
 ### Removed Workflows

@@ -7,10 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       scenario:
-        description: 'Specific test file to run (leave empty for all)'
-        required: false
-        type: string
-        default: ''
+        description: 'Choose one test file or run all scenarios'
+        required: true
+        type: choice
+        options:
+          - all
+          - test_calculator_workflow.py
+          - test_notepad_ui.py
+          - test_window_workflow.py
+        default: all
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
@@ -28,10 +33,7 @@ jobs:
     strategy:
       fail-fast: false  # Run all scenarios even if one fails
       matrix:
-        scenario:
-          - test_calculator_workflow.py
-          - test_notepad_ui.py
-          - test_window_workflow.py
+        scenario: ${{ fromJSON(inputs.scenario == 'all' && '["test_calculator_workflow.py","test_notepad_ui.py","test_window_workflow.py"]' || format('["{0}"]', inputs.scenario)) }}
 
     steps:
     - uses: actions/checkout@v7
@@ -65,14 +67,7 @@ jobs:
       run: |
         cd tests/Sbroenne.WindowsMcp.LLM.Tests
 
-        # Check if a specific scenario was requested via workflow_dispatch
-        $inputScenario = "${{ inputs.scenario }}"
         $matrixScenario = "${{ matrix.scenario }}"
-
-        if ($inputScenario -and $inputScenario -ne $matrixScenario) {
-          Write-Output "Skipping $matrixScenario (specific scenario requested: $inputScenario)"
-          exit 0
-        }
 
         Write-Output "Running scenario: $matrixScenario"
         uv run pytest $matrixScenario -v --tb=short --junitxml=TestResults/results.xml --no-header -p no:aitest-summary 2>&1 | Tee-Object -Variable testOutput
@@ -144,71 +139,67 @@ jobs:
       with:
         pattern: llm-test-report-*
         path: reports
-        merge-multiple: true
 
     - name: Generate Overall Summary
       run: |
-        echo "## 🧪 LLM Integration Test Results" >> $GITHUB_STEP_SUMMARY
-        echo "" >> $GITHUB_STEP_SUMMARY
+        python3 - <<'PY'
+        import os
+        import sys
+        import xml.etree.ElementTree as ET
+        from pathlib import Path
 
-        totalPassed=0
-        totalFailed=0
-        totalTests=0
+        reports = sorted(Path("reports").glob("llm-test-report-*/results.xml"))
+        if not reports:
+            print("::error::No LLM test reports were downloaded.")
+            sys.exit(1)
 
-        echo "| Scenario | Status | Passed | Failed | Rate |" >> $GITHUB_STEP_SUMMARY
-        echo "|----------|--------|--------|--------|------|" >> $GITHUB_STEP_SUMMARY
+        summary = [
+            "## 🧪 LLM Integration Test Results",
+            "",
+            "| Scenario | Status | Passed | Failed | Skipped | Rate |",
+            "|----------|--------|--------|--------|---------|------|",
+        ]
+        total_passed = total_failed = total_skipped = total_tests = 0
 
-        for report in reports/results.xml; do
-          if [ -f "$report" ]; then
-            tests=$(xmlstarlet sel -t -v "//testsuite/@tests" "$report" 2>/dev/null || echo "0")
-            failures=$(xmlstarlet sel -t -v "//testsuite/@failures" "$report" 2>/dev/null || echo "0")
-            errors=$(xmlstarlet sel -t -v "//testsuite/@errors" "$report" 2>/dev/null || echo "0")
-            name=$(xmlstarlet sel -t -v "//testsuite/@name" "$report" 2>/dev/null || echo "unknown")
+        for report in reports:
+            suite_nodes = list(ET.parse(report).getroot().iter("testsuite"))
+            tests = sum(int(suite.get("tests", 0)) for suite in suite_nodes)
+            failed = sum(
+                int(suite.get("failures", 0)) + int(suite.get("errors", 0))
+                for suite in suite_nodes
+            )
+            skipped = sum(int(suite.get("skipped", 0)) for suite in suite_nodes)
+            passed = tests - failed - skipped
+            rate = round(passed * 100 / tests, 1) if tests else 0
+            scenario = report.parent.name.removeprefix("llm-test-report-")
+            status = "✅" if failed == 0 else "❌"
+            summary.append(
+                f"| {scenario} | {status} | {passed} | {failed} | {skipped} | {rate}% |"
+            )
+            total_passed += passed
+            total_failed += failed
+            total_skipped += skipped
+            total_tests += tests
 
-            failed=$((failures + errors))
-            passed=$((tests - failed))
+        total_rate = round(total_passed * 100 / total_tests, 1) if total_tests else 0
+        overall = "✅ All tests passed" if total_failed == 0 else "❌ Some tests failed"
+        summary.extend([
+            "",
+            f"**Overall: {overall}** ({total_passed} passed, {total_failed} failed, "
+            f"{total_skipped} skipped; {total_rate}%)",
+        ])
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
+            file.write("\n".join(summary) + "\n")
 
-            if [ "$tests" -gt 0 ]; then
-              rate=$(echo "scale=1; $passed * 100 / $tests" | bc)
-            else
-              rate="0"
-            fi
-
-            if [ "$failed" -eq 0 ]; then
-              status="✅"
-            else
-              status="❌"
-            fi
-
-            echo "| $name | $status | $passed | $failed | ${rate}% |" >> $GITHUB_STEP_SUMMARY
-
-            totalPassed=$((totalPassed + passed))
-            totalFailed=$((totalFailed + failed))
-            totalTests=$((totalTests + tests))
-          fi
-        done
-
-        echo "" >> $GITHUB_STEP_SUMMARY
-        if [ "$totalFailed" -eq 0 ]; then
-          echo "**Overall: ✅ All tests passed** ($totalPassed passed, $totalFailed failed)" >> $GITHUB_STEP_SUMMARY
-        else
-          echo "**Overall: ❌ Some tests failed** ($totalPassed passed, $totalFailed failed)" >> $GITHUB_STEP_SUMMARY
-        fi
+        if total_failed:
+            print(f"::error::LLM tests failed: {total_failed} test(s) did not pass.")
+            sys.exit(1)
+        PY
       shell: bash
 
-    - name: Check for failures
+    - name: Check scenario job results
+      if: needs.llm-tests.result != 'success'
       run: |
-        totalFailed=0
-        for report in reports/results.xml; do
-          if [ -f "$report" ]; then
-            failures=$(xmlstarlet sel -t -v "//testsuite/@failures" "$report" 2>/dev/null || echo "0")
-            errors=$(xmlstarlet sel -t -v "//testsuite/@errors" "$report" 2>/dev/null || echo "0")
-            totalFailed=$((totalFailed + failures + errors))
-          fi
-        done
-
-        if [ "$totalFailed" -gt 0 ]; then
-          echo "::error::LLM tests failed: $totalFailed test(s) did not pass"
-          exit 1
-        fi
+        echo "::error::At least one LLM scenario job failed."
+        exit 1
       shell: bash
