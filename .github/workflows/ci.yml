@@ -12,6 +12,9 @@ on:
       - 'scripts/update_star_history.py'
       - 'scripts/validate_npm_lockfiles.py'
       - 'scripts/tests/test_validate_npm_lockfiles.py'
+      - 'scripts/approved-fork-checks.cjs'
+      - 'scripts/tests/test_approved_fork_checks.py'
+      - 'scripts/tests/test_desktop_test_scope.py'
       - 'scripts/maintain_windows_runner.py'
       - 'scripts/tests/test_maintain_windows_runner.py'
       - 'scripts/tests/test_runner_update_worker.ps1'
@@ -24,6 +27,7 @@ on:
       - 'Directory.Packages.props'
       - '.github/workflows/ci.yml'
       - '.github/workflows/integration-tests.yml'
+      - '.github/workflows/windows-desktop-worker.yml'
       - '.github/workflows/runner-maintenance.yml'
       - '.github/workflows/runner-maintenance-health.yml'
       - '.github/workflows/release-unified.yml'
@@ -46,7 +50,7 @@ jobs:
     - uses: actions/checkout@v7
 
     - name: Setup Python and uv
-      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
         python-version: '3.13'
 
@@ -128,6 +132,10 @@ jobs:
     - name: Test npm Lockfile Guard
       timeout-minutes: 2
       run: python -m unittest scripts.tests.test_validate_npm_lockfiles
+
+    - name: Test desktop-test scope and fork approval without GitHub or desktop access
+      timeout-minutes: 2
+      run: python -m unittest scripts.tests.test_approved_fork_checks scripts.tests.test_desktop_test_scope
 
     - name: Test runner maintenance without changing Windows
       timeout-minutes: 2

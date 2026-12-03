@@ -256,7 +256,7 @@ class GuestScriptTests(unittest.TestCase):
 class WorkflowContractTests(unittest.TestCase):
     def test_maintenance_shares_test_lock_and_runs_on_a_hosted_controller(self):
         workflow = (ROOT / ".github/workflows/runner-maintenance.yml").read_text()
-        integration = (ROOT / ".github/workflows/integration-tests.yml").read_text()
+        integration = (ROOT / ".github/workflows/windows-desktop-worker.yml").read_text()
         for content in (workflow, integration):
             self.assertIn("group: windows-ui-integration-tests", content)
             self.assertIn("cancel-in-progress: false", content)
