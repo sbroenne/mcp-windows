@@ -194,8 +194,11 @@ internal static class HelpText
 
         process <action> [options]
             actions: list ([--name <filter>] [--sort-by memory|name|pid] [--limit <n>]),
-                     kill (--pid <n> | --name <exe> [--force])
+                     kill (--pid <n> | --name <exe>) [--all-instances] [--force]
             Task-manager style listing and termination. --force also kills the child process tree.
+            When several processes share a name, nothing is terminated; candidates are returned.
+            Choose a --pid, or explicitly use --all-instances to terminate every name match.
+            --force does not allow multiple name matches. --pid always selects just that process.
             Critical Windows processes and the automation server itself are protected.
 
         Diagnostics (not global): --include-diagnostics (alias --diagnostics) is supported by

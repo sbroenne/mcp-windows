@@ -10,6 +10,19 @@ namespace Sbroenne.WindowsMcp.Tests.Unit;
 public sealed class ToolCatalogTests
 {
     [Fact]
+    public void Process_AllInstances_IsOptionalAndDefaultsToFalse()
+    {
+        var process = Assert.Single(ToolCatalog.GetTools(), tool => tool.Name == "process");
+        var allInstances = Parameter(process, "allInstances");
+
+        Assert.False(allInstances.GetProperty("default").GetBoolean());
+        Assert.DoesNotContain(
+            process.InputSchema.GetProperty("required").EnumerateArray(),
+            parameter => parameter.GetString() == "allInstances");
+        Assert.Contains("allInstances", process.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SharedInstructions_ExplainNarrowingAndIncompleteSnapshots()
     {
         var instructions = Sbroenne.WindowsMcp.Prompts.WindowsAutomationGuidance.ServerInstructions;
