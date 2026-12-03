@@ -50,9 +50,11 @@ class DesktopTestScopeTests(unittest.TestCase):
 
     def test_workflows_docs_helpers_extension_and_model_checks_need_no_desktop(self):
         files = [{"filename": path} for path in (
-            ".github/workflows/integration-tests.yml", ".github/testing.instructions.md",
+            ".github/workflows/integration-tests.yml", ".github/workflows/windows-desktop-worker.yml",
+            ".github/testing.instructions.md",
             "README.md", "CONTRIBUTING.md", "gh-pages/docs/index.md",
             "src/Sbroenne.WindowsMcp/README.md", "scripts/approved-fork-checks.cjs",
+            "scripts/tests/test_approved_fork_checks.py",
             "scripts/tests/test_desktop_test_scope.py", "vscode-extension/src/extension.ts",
             "tests/usage_evals/test_task.py", "tests/Sbroenne.WindowsMcp.LLM.Tests/test_ui.py",
         )]
