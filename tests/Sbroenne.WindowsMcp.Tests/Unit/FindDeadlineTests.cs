@@ -32,6 +32,39 @@ public sealed class FindDeadlineTests
     }
 
     [Fact]
+    public async Task ProbeCutOffByDeadline_KeepsEarlierMissingWindowExplanation()
+    {
+        long elapsed = 0;
+        var probes = 0;
+        var result = await UIAutomationService.WaitForFindResultAsync(
+            new ElementQuery(), 500,
+            () =>
+            {
+                probes++;
+                if (probes == 1)
+                {
+                    return Task.FromResult(UIAutomationResult.CreateFailure(
+                        "find", UIAutomationErrorType.WindowNotFound, "No visible enabled dialog."));
+                }
+
+                elapsed = 501;
+                return Task.FromResult(UIAutomationResult.CreateFailure(
+                    "find", UIAutomationErrorType.Timeout, "Search stopped after 500ms before it completed."));
+            },
+            (delay, _) =>
+            {
+                elapsed += delay;
+                return Task.CompletedTask;
+            },
+            () => elapsed,
+            CancellationToken.None);
+
+        Assert.Equal(UIAutomationErrorType.Timeout, result.ErrorType);
+        Assert.Contains("No visible enabled dialog.", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Equal(2, probes);
+    }
+
+    [Fact]
     public async Task DelayIsClamped_AndNoProbeStartsAtDeadline()
     {
         long elapsed = 0;
