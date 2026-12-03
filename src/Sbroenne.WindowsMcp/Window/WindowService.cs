@@ -151,7 +151,8 @@ public sealed class WindowService
         return result;
     }
 
-    private async Task<WindowInfo> AddAutomationIdAsync(WindowInfo window, CancellationToken cancellationToken)
+    private async Task<WindowInfo> AddAutomationIdAsync(
+        WindowInfo window, CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_automationService is null)
@@ -160,7 +161,7 @@ public sealed class WindowService
         }
 
         var automationId = await _automationService.GetWindowAutomationIdAsync(
-            nint.Parse(window.Handle, System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
+            nint.Parse(window.Handle, System.Globalization.CultureInfo.InvariantCulture), cancellationToken, timeout);
         return window with { AutomationId = automationId };
     }
 
@@ -667,7 +668,8 @@ public sealed class WindowService
                 var windows = await _enumerator.FindWindowsAsync(title, null, useRegex, cancellationToken);
                 if (windows.Count > 0)
                 {
-                    var window = await AddAutomationIdAsync(windows[0], cancellationToken);
+                    var remaining = TimeSpan.FromMilliseconds(Math.Max(0, timeout - stopwatch.ElapsedMilliseconds));
+                    var window = await AddAutomationIdAsync(windows[0], cancellationToken, remaining);
                     return WindowManagementResult.CreateWindowSuccess(window);
                 }
             }

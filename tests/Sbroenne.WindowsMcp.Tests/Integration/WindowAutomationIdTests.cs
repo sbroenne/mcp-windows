@@ -1,9 +1,14 @@
 using System.Text.Json;
+using System.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
+using Sbroenne.WindowsMcp.Automation;
+using Sbroenne.WindowsMcp.Capture;
 using Sbroenne.WindowsMcp.Cli;
 using Sbroenne.WindowsMcp.Models;
 using Sbroenne.WindowsMcp.Tests.Integration.TestHarness;
 using Sbroenne.WindowsMcp.Tools;
+using Sbroenne.WindowsMcp.Window;
 
 namespace Sbroenne.WindowsMcp.Tests.Integration;
 
@@ -11,6 +16,39 @@ namespace Sbroenne.WindowsMcp.Tests.Integration;
 [Trait("Category", "RequiresDesktop")]
 public sealed class WindowAutomationIdTests(UITestHarnessFixture fixture)
 {
+    [Fact]
+    public async Task WaitFor_ReturnsFoundWindowWhenIdReadExceedsDeadline()
+    {
+        var title = (string)Assert.IsType<UITestHarnessForm>(fixture.Form).Invoke(() => fixture.Form!.Text);
+        using var thread = new UIAutomationThread();
+        using var release = new ManualResetEventSlim();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = thread.ExecuteAsync(() => { started.SetResult(); release.Wait(); });
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            var monitor = new MonitorService();
+            var elevation = new ElevationDetector();
+            var activator = new WindowActivator();
+            using var automation = new UIAutomationService(
+                thread, monitor, new(), new(), activator, elevation, NullLogger<UIAutomationService>.Instance);
+            var service = new WindowService(new(elevation), activator, monitor, new(), automation);
+            var clock = Stopwatch.StartNew();
+
+            var result = await service.WaitForWindowAsync(title, timeoutMs: 1000).WaitAsync(TimeSpan.FromSeconds(3));
+
+            Assert.True(result.Success, result.Error);
+            Assert.Equal(fixture.TestWindowHandleString, result.Window!.Handle);
+            Assert.Null(result.Window.AutomationId);
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3));
+        }
+        finally
+        {
+            release.Set();
+            await blocked;
+        }
+    }
+
     [Fact]
     public async Task FindAndSnapshot_IncludeControlAndRootAutomationIds()
     {
