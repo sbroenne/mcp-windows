@@ -258,7 +258,7 @@ gh workflow run integration-tests.yml `
   -f scope=keyboard
 ```
 
-The hosted `CI` workflow remains the fast build, non-desktop test, and coverage gate.
+The hosted `CI` workflow remains the fast build and non-desktop test gate.
 The `PR integration tests` status check requires the desktop suite to pass before merge.
 
 ## Operations

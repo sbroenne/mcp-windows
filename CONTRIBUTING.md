@@ -279,7 +279,6 @@ dotnet test --filter "FullyQualifiedName~MouseInputServiceTests"
 dotnet test tests/Sbroenne.WindowsMcp.Tests/Sbroenne.WindowsMcp.Tests.csproj `
   --configuration Debug --collect:"XPlat Code Coverage" --settings .runsettings
 # Cobertura reports land under TestResults/<guid>/coverage.cobertura.xml
-# CI collects the same report and uploads it as the "code-coverage" artifact.
 ```
 
 ### Writing Tests

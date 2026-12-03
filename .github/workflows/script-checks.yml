@@ -1,0 +1,64 @@
+name: Script Checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'tests/usage_evals/**'
+      - '.githooks/**'
+      - 'infrastructure/azure/update-runner.ps1'
+      - '**/package-lock.json'
+      - '**/npm-shrinkwrap.json'
+      - '**/.npmrc'
+      - '.github/workflows/**'
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: script-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  script-checks:
+    name: Script checks
+    # Windows: the runner maintenance tests run PowerShell worker scripts.
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Setup Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+
+    - name: Setup uv
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        python-version: '3.13'
+
+    - name: Validate npm lockfile portability
+      run: python scripts/validate_npm_lockfiles.py
+
+    - name: Test scripts without GitHub, desktop, or Windows changes
+      run: >-
+        python -m unittest
+        scripts.tests.test_validate_npm_lockfiles
+        scripts.tests.test_approved_fork_checks
+        scripts.tests.test_desktop_test_scope
+        scripts.tests.test_maintain_windows_runner
+        scripts.tests.test_update_star_history
+
+    - name: Check usage evaluation code
+      working-directory: tests/usage_evals
+      run: uv run ruff check .
+
+    - name: Test evaluation safeguards without model calls
+      working-directory: tests/usage_evals
+      run: uv run pytest tests/unit -q

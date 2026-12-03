@@ -11,7 +11,9 @@ This directory contains GitHub Actions workflows and maintenance scripts for the
   - Features: Automatic versioning, optional LLM tests, marketplace publishing
   - See [RELEASE_SETUP.md](./RELEASE_SETUP.md) for setup and usage
 
-- **ci.yml** - Continuous integration (build and test on every push/PR)
+- **ci.yml** - Builds and runs the non-desktop tests on every pull request (required check: `build-and-test`)
+- **vscode-extension.yml** - Tests, lints, and compiles the VS Code extension when `vscode-extension/` changes
+- **script-checks.yml** - Tests repository scripts, npm lockfiles, and usage-evaluation code when those files or workflows change
 - **codeql-analysis.yml** - Security code scanning
 - **dependency-review.yml** - Dependency vulnerability scanning
 - **llm-tests.yml** - LLM integration tests (runs on schedule)
