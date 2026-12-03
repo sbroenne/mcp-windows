@@ -19,6 +19,8 @@ public static partial class WindowManagementTool
     /// find windows, check which window is foreground, activate or bring a window to front, move/resize/minimize/restore,
     /// or close application windows.
     /// Supports: list, find, activate, minimize, maximize, restore, close, move, resize, and more.
+    /// list, find, and wait_for include the root window's automationId when it is non-empty and not
+    /// purely numeric. Use it to match the window to source code. An unreadable ID is omitted.
     /// Keywords: window, windows, activate, focus, foreground, bring to front, minimize, maximize,
     /// restore, close window, move window, resize, arrange, find window, switch window, monitor.
     /// </summary>
@@ -194,7 +196,7 @@ public static partial class WindowManagementTool
 
     /// <summary>
     /// Handles the list action, returning a slim JSON response with only
-    /// handle, title, and process name per window to minimize token usage.
+    /// handle, title, process name, monitor index, and meaningful automation ID per window.
     /// </summary>
     private static async Task<CallToolResult> HandleListSerializedAsync(
         string? filter,
@@ -222,7 +224,7 @@ public static partial class WindowManagementTool
         var slimResult = new
         {
             success = true,
-            windows = windows.Select(w => new { handle = w.Handle, title = w.Title, processName = w.ProcessName, monitorIndex = w.MonitorIndex }),
+            windows = windows.Select(w => new { handle = w.Handle, title = w.Title, automationId = w.AutomationId, processName = w.ProcessName, monitorIndex = w.MonitorIndex }),
             count = windows.Count
         };
 
