@@ -1,22 +1,7 @@
-using System.Text.RegularExpressions;
-
 namespace Sbroenne.WindowsMcp.Tests.Unit;
 
-public sealed partial class WorkflowContractTests
+public sealed class WorkflowContractTests
 {
-    [Fact]
-    public void LlmTestsWorkflow_IsManualDispatchOnly()
-    {
-        var workflow = ReadWorkflow("llm-tests.yml");
-        var triggerSection = TriggerSectionRegex().Match(workflow).Groups["section"].Value;
-        var triggers = TopLevelTriggerRegex()
-            .Matches(triggerSection)
-            .Select(match => match.Groups["trigger"].Value)
-            .ToArray();
-
-        Assert.Equal(["workflow_dispatch"], triggers);
-    }
-
     [Fact]
     public void ReleaseWorkflow_DoesNotReferenceLlmTests()
     {
@@ -57,10 +42,4 @@ public sealed partial class WorkflowContractTests
 
         throw new DirectoryNotFoundException("Could not locate repository root.");
     }
-
-    [GeneratedRegex(@"(?m)^  (?<trigger>[a-z_]+):(?:\s|$)")]
-    private static partial Regex TopLevelTriggerRegex();
-
-    [GeneratedRegex(@"(?ms)^on:\s*\r?\n(?<section>.*?)(?=^[a-z_]+:)")]
-    private static partial Regex TriggerSectionRegex();
 }

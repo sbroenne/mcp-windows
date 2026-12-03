@@ -87,7 +87,6 @@ Remaining v* tags:
 5. Monitor the workflow execution
 6. Verify:
    - ✅ Version calculation works
-   - ✅ LLM tests run (or skip if Azure not configured)
    - ✅ Standalone builds complete (x64 and ARM64)
    - ✅ VS Code extension builds
    - ✅ Tag is created (v0.0.0-test)

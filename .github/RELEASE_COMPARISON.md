@@ -38,7 +38,6 @@ This document compares the release processes between mcp-server-excel (reference
 | **NuGet Publishing** | Yes (MCP Server + CLI) | No |
 | **MCPB Bundle** | Yes | No |
 | **Agent Skills** | Yes | No |
-| **LLM Tests** | Always required | Optional (skipped if Azure not configured) |
 | **Build Platform** | Mostly Windows | Windows only |
 | **Changelog Update** | Automated PR after release | Extension changelog updated in workflow |
 

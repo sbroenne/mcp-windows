@@ -307,65 +307,6 @@ public void Click_WithValidCoordinates_SendsClickInput()
 }
 ```
 
-### LLM Integration Tests
-
-LLM integration tests verify that AI agents can correctly use the MCP tools with **real AI models**. These tests are critical because:
-
-- **Tool descriptions must be LLM-friendly** — If an AI misunderstands a parameter, it fails silently
-- **Response formats affect reasoning** — Structured hints guide the LLM to correct next steps  
-- **Edge cases surface quickly** — Real models find ambiguities that unit tests miss
-
-These tests use [pytest-skill-engineering](https://github.com/sbroenne/pytest-skill-engineering) and require:
-- GitHub authentication (`GITHUB_TOKEN` or an existing `gh auth login`)
-- Windows desktop session with GUI access
-- Python 3.12+ and uv
-
-**LLM tests are intentionally manual-only.** They never run as part of PR, CI, or release workflows. Run them from the dedicated **LLM Integration Tests** workflow in GitHub Actions, or locally as described below. See [.github/RELEASE_SETUP.md](.github/RELEASE_SETUP.md) for details.
-
-#### Running LLM Tests
-
-```powershell
-# Run all LLM tests
-cd tests/Sbroenne.WindowsMcp.LLM.Tests
-uv run pytest -v
-
-# Run specific test
-uv run pytest test_notepad_ui.py -v
-
-# Run integration tests
-uv run pytest integration/ -v
-```
-
-#### Available Test Suites
-
-| Test File | Description |
-|-----------|-------------|
-| `integration/test_window_management.py` | Find, activate, move, resize windows |
-| `integration/test_window_activate.py` | Window activation |
-| `test_notepad_ui.py` / `integration/test_file_dialog.py` | Notepad UI automation and Save As dialogs |
-| `test_paint_workflow.py` / `integration/test_paint_ui.py` | Paint ribbon UI and canvas drawing |
-| `integration/test_screenshot.py` / `test_screenshot_workflow.py` | Screenshot capture with annotations |
-| `integration/test_keyboard_mouse.py` | Keyboard and mouse control |
-| `integration/test_run_dialog.py` / `integration/test_app_tool_uwp.py` | App launch (classic + UWP) |
-| `test_calculator_workflow.py` / `eval/` | Multi-step, real-world workflows |
-
-#### Test Design Principles
-
-- **Use well-known apps**: Tests target Notepad, Paint, Calculator (apps LLMs recognize)
-- **Manual-only execution**: Run the suite explicitly through the dedicated workflow or locally
-- **Real model**: Tests run against GPT-5.5 via GitHub Copilot
-- **Token tracking**: Tests report token usage to validate optimization
-
-#### Adding New LLM Tests
-
-1. Create a new YAML file in `tests/Sbroenne.WindowsMcp.LLM.Tests/Scenarios/`
-2. Follow the existing test structure with sessions, tests, and assertions
-3. Use `app` tool to launch applications LLMs know (not custom paths)
-4. Include assertions for `tool_called`, `no_hallucinated_tools`, and `output_regex`
-5. Run locally before committing
-
-See [`tests/Sbroenne.WindowsMcp.LLM.Tests/README.md`](tests/Sbroenne.WindowsMcp.LLM.Tests/README.md) for complete documentation.
-
 ## Code Style
 
 ### C# Standards

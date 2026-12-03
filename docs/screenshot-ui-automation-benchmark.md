@@ -188,11 +188,8 @@ The published 300 reads remain historical evidence. Their standalone SDK runner
 is retired; the retained Python helpers only read and validate saved evidence.
 Do not use that script to start more paid requests.
 
-New model-driven comparisons must run through **pytest-skill-engineering**.
-The current live suite measures [complete real-app tasks](real-app-benchmark.md),
-not another set of single-field reads. Reintroducing live single-field reads
-requires a framework-based test and separate approval of its model-call budget.
-The summary command rejects incomplete runs, duplicate cases, mismatched
+The live model-test suite is no longer included in this repository. The
+summary command rejects incomplete runs, duplicate cases, mismatched
 inputs/settings, and inconsistent usage or scoring.
 
 Offline checks make no model requests:

@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - 'scripts/**'
-      - 'tests/usage_evals/**'
       - '.githooks/**'
       - 'infrastructure/azure/update-runner.ps1'
       - '**/package-lock.json'
@@ -38,11 +37,6 @@ jobs:
       with:
         python-version: '3.13'
 
-    - name: Setup uv
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      with:
-        python-version: '3.13'
-
     - name: Validate npm lockfile portability
       run: python scripts/validate_npm_lockfiles.py
 
@@ -54,11 +48,3 @@ jobs:
         scripts.tests.test_desktop_test_scope
         scripts.tests.test_maintain_windows_runner
         scripts.tests.test_update_star_history
-
-    - name: Check usage evaluation code
-      working-directory: tests/usage_evals
-      run: uv run ruff check .
-
-    - name: Test evaluation safeguards without model calls
-      working-directory: tests/usage_evals
-      run: uv run pytest tests/unit -q
