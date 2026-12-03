@@ -5,14 +5,14 @@ description = "LLM integration tests for Windows MCP Server using pytest-skill-e
 requires-python = ">=3.12"
 dependencies = [
     "pytest-skill-engineering",
-    "anyio==4.15.1",
+    "anyio==4.16.0",
     "pytest-asyncio",
     "socksio",
     "trio",
 ]
 
 [tool.uv.sources]
-pytest-skill-engineering = { git = "https://github.com/sbroenne/pytest-skill-engineering", rev = "v0.6.19" }
+pytest-skill-engineering = { git = "https://github.com/sbroenne/pytest-skill-engineering", rev = "v0.6.23" }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
