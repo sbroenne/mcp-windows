@@ -11,6 +11,8 @@ SCRIPT = ROOT / "scripts" / "approved-fork-checks.cjs"
 HEAD = "a" * 40
 BASE = "b" * 40
 MERGE = "c" * 40
+TREE = "e" * 40
+REGENERATED_MERGE = "f" * 40
 REF = "heads/approved-fork/pr-264/run-42-1"
 
 HARNESS = r"""
@@ -18,6 +20,10 @@ const input = JSON.parse(process.argv[1]);
 const calls = [];
 const outputs = {};
 const head = 'a'.repeat(40), base = 'b'.repeat(40), merge = 'c'.repeat(40);
+const commits = {
+  [merge]: {parents: input.parents || [{sha: base}, {sha: head}], tree: {sha: 'e'.repeat(40)}},
+  ...input.commits
+};
 const repository = {id: 1, full_name: 'owner/base', default_branch: 'main'};
 const fork = {id: 2, full_name: 'contributor/fork', fork: true, source: {id: 1}};
 const pr = {
@@ -62,7 +68,7 @@ const github = {rest: {
   },
   pulls: {get: api('pull', pr)},
   git: {
-    getCommit: api('commit', {parents: input.parents || [{sha: base}, {sha: head}]}),
+    getCommit: api('commit', args => commits[args.commit_sha] || {parents: []}),
     createRef: api('createRef', {}),
     getRef: api('getRef', {object: {sha: input.refSha || merge}}),
     deleteRef: api('deleteRef', {})
@@ -106,7 +112,7 @@ class ApprovedForkChecksTests(unittest.TestCase):
         self.assertEqual(writes[0]["args"]["sha"], MERGE)
         self.assertEqual(writes[0]["args"]["ref"], "refs/" + REF)
         self.assertEqual(writes[1]["args"]["state"], "pending")
-        self.assertEqual(writes[1]["args"]["sha"], MERGE)
+        self.assertEqual(writes[1]["args"]["sha"], HEAD)
         self.assertEqual(writes[1]["args"]["context"], "PR integration tests")
 
     def test_invalid_or_stale_requests_never_write(self):
@@ -163,15 +169,54 @@ class ApprovedForkChecksTests(unittest.TestCase):
                 if failure in ("pull", "permission", "commit", "createRef"):
                     self.assertNotIn("ref_created", result["outputs"])
 
-    def test_reporting_success_updates_original_merge_status_and_cleans_owned_ref(self):
+    def test_reporting_success_updates_reviewed_head_status_and_cleans_owned_ref(self):
         result = self.run_script(mode="finish")
         self.assertNotIn("error", result)
         writes = self.writes(result)
         self.assertEqual([call["name"] for call in writes], ["status", "deleteRef"])
         self.assertEqual(writes[0]["args"]["state"], "success")
-        self.assertEqual(writes[0]["args"]["sha"], MERGE)
+        self.assertEqual(writes[0]["args"]["sha"], HEAD)
         self.assertEqual(writes[0]["args"]["context"], "PR integration tests")
         self.assertEqual(writes[1]["args"]["ref"], REF)
+
+    def test_regenerated_merge_with_same_parents_and_tree_keeps_approval(self):
+        result = self.run_script(
+            mode="finish", pr={"merge_commit_sha": REGENERATED_MERGE},
+            commits={REGENERATED_MERGE: {
+                "parents": [{"sha": BASE}, {"sha": HEAD}], "tree": {"sha": TREE},
+            }},
+        )
+        self.assertNotIn("error", result)
+        writes = self.writes(result)
+        self.assertEqual([call["name"] for call in writes], ["status", "deleteRef"])
+        self.assertEqual(writes[0]["args"]["state"], "success")
+        self.assertEqual(writes[0]["args"]["sha"], HEAD)
+        commit_reads = [call["args"]["commit_sha"] for call in result["calls"]
+                        if call["name"] == "commit"]
+        self.assertIn(MERGE, commit_reads)
+        self.assertIn(REGENERATED_MERGE, commit_reads)
+
+    def test_changed_or_unverifiable_merge_content_can_never_report_success(self):
+        original = {"parents": [{"sha": BASE}, {"sha": HEAD}], "tree": {"sha": TREE}}
+        for changed in (
+            {**original, "tree": {"sha": "d" * 40}},
+            {**original, "parents": [{"sha": "d" * 40}, {"sha": HEAD}]},
+            {**original, "parents": [{"sha": BASE}, {"sha": "d" * 40}]},
+            {**original, "parents": [{"sha": BASE}, {"sha": HEAD}, {"sha": MERGE}]},
+            {**original, "tree": {}},
+        ):
+            for commit in (MERGE, REGENERATED_MERGE):
+                with self.subTest(commit=commit, changed=changed):
+                    result = self.run_script(
+                        mode="finish", pr={"merge_commit_sha": REGENERATED_MERGE},
+                        commits={MERGE: original, REGENERATED_MERGE: original, commit: changed},
+                    )
+                    self.assertIn("error", result)
+                    writes = self.writes(result)
+                    self.assertEqual([call["args"]["state"] for call in writes
+                                      if call["name"] == "status"], ["error"])
+                    self.assertEqual(writes[0]["args"]["sha"], HEAD)
+                    self.assertEqual(writes[-1]["name"], "deleteRef")
 
     def test_every_required_job_must_succeed(self):
         for job in ("PREPARE_RESULT", "START_RESULT", "TEST_RESULT", "DEALLOCATE_RESULT"):
@@ -197,8 +242,7 @@ class ApprovedForkChecksTests(unittest.TestCase):
                 statuses = [call["args"] for call in self.writes(result)
                             if call["name"] == "status"]
                 self.assertEqual([status["state"] for status in statuses], ["error"])
-                self.assertEqual(statuses[0]["sha"], case.get("env", {}).get(
-                    "APPROVED_MERGE_SHA", MERGE))
+                self.assertEqual(statuses[0]["sha"], HEAD)
                 self.assertEqual(self.writes(result)[-1]["name"], "deleteRef")
 
     def test_changed_ref_is_never_deleted_or_approved(self):

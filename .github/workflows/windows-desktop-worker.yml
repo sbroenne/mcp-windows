@@ -420,7 +420,7 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - name: Report the exact tested merge and clean up
+      - name: Verify the tested merge, report on the reviewed head, and clean up
         uses: actions/github-script@v8
         env:
           WINDOWS_UI_RUNNER_ENABLED: ${{ vars.WINDOWS_UI_RUNNER_ENABLED }}
