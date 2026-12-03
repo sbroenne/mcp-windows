@@ -94,6 +94,11 @@ Help runs locally without starting the persistent daemon, including `service --h
 | `file-open` | Open an existing file (handles the Open dialog) |
 | `service` | Start, inspect, or gracefully stop the CLI-only daemon |
 
+`wincli window list`, `find`, and `wait_for` return the root window's `automationId`
+when it is available. This developer-assigned name can help you find the window
+in the app's source code. Empty, numeric, and unreadable IDs are omitted.
+Other window information is still returned if the ID cannot be read.
+
 `wincli app` reports `launchStatus`: `started` (no observed window or `--no-wait`),
 `windowObserved` (a visible process-owned window), `possibleHandoff` (clean exit with
 a matching pre-existing instance), or `exitedWithoutWindow` (failure to establish either).
