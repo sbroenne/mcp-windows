@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using Sbroenne.WindowsMcp.Capture;
@@ -77,6 +78,65 @@ public sealed partial class UIAutomationService : IDisposable
     public void Dispose()
     {
         // No owned resources to release here; see summary.
+    }
+
+    internal async Task<string?> GetWindowAutomationIdAsync(
+        nint handle, CancellationToken cancellationToken, TimeSpan? timeout = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (timeout <= TimeSpan.Zero)
+        {
+            LogWindowAutomationIdUnavailable(_logger, handle, null);
+            return null;
+        }
+
+        using var readCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var read = _staThread.ExecuteAsync(
+            () => ReadWindowAutomationId(handle, () =>
+            {
+                var element = Uia.Automation.ElementFromHandle(handle);
+                if (element is null)
+                {
+                    LogWindowAutomationIdUnavailable(_logger, handle, null);
+                    return null;
+                }
+                return element.CurrentAutomationId;
+            }),
+            readCancellation.Token);
+        try
+        {
+            var automationId = timeout is { } limit
+                ? await read.WaitAsync(limit, cancellationToken).ConfigureAwait(false)
+                : await read.WaitAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return automationId;
+        }
+        catch (Exception ex) when (ex is TimeoutException || ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+        {
+            readCancellation.Cancel();
+            _ = read.ContinueWith(
+                task => LogWindowAutomationIdUnavailable(_logger, handle, task.Exception),
+                CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            cancellationToken.ThrowIfCancellationRequested();
+            LogWindowAutomationIdUnavailable(_logger, handle, ex);
+            return null;
+        }
+    }
+
+    internal string? ReadWindowAutomationId(nint handle, Func<string?> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception ex) when (
+            COMExceptionHelper.IsExpectedElementFailure(ex) ||
+            ex is COMException com && (COMExceptionHelper.IsAccessDenied(com) ||
+                COMExceptionHelper.IsProviderTimeout(com) || COMExceptionHelper.IsTransientProviderFailure(com)))
+        {
+            LogWindowAutomationIdUnavailable(_logger, handle, ex);
+            return null;
+        }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

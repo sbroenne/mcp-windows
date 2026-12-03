@@ -20,6 +20,13 @@ public sealed record WindowInfoCompact
     public required string Title { get; init; }
 
     /// <summary>
+    /// Root window's automation ID, when non-empty and not purely numeric.
+    /// </summary>
+    [JsonPropertyName("automationId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AutomationId { get; init; }
+
+    /// <summary>
     /// Window class name (e.g., "Notepad", "Chrome_WidgetWin_1").
     /// </summary>
     [JsonPropertyName("className")]
@@ -79,6 +86,7 @@ public sealed record WindowInfoCompact
         {
             Handle = full.Handle,
             Title = full.Title,
+            AutomationId = CompactAutomationId.From(full.AutomationId),
             ClassName = full.ClassName,
             ProcessName = full.ProcessName,
             ProcessId = full.ProcessId,
