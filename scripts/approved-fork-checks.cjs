@@ -64,13 +64,14 @@ async function validate(github, context, approved) {
     ...context.repo, commit_sha: pull.merge_commit_sha,
   })).data;
   requireValue(merge.parents.length === 2 && merge.parents[0].sha === pull.base.sha &&
-    merge.parents[1].sha === approved.sha, 'The test merge does not match the reviewed head and current base.');
-  return pull;
+    merge.parents[1].sha === approved.sha && shaPattern.test(merge.tree?.sha),
+  'The test merge does not match the reviewed head and current base, or has no valid tree.');
+  return {pull, merge};
 }
 
-async function status(github, context, approved, mergeSha, state, description) {
+async function status(github, context, approved, state, description) {
   await github.rest.repos.createCommitStatus({
-    ...context.repo, sha: mergeSha, context: checkName, state,
+    ...context.repo, sha: approved.sha, context: checkName, state,
     target_url: approved.url, description,
   });
 }
@@ -78,7 +79,7 @@ async function status(github, context, approved, mergeSha, state, description) {
 module.exports = async function ({github, context, core, mode}) {
   const approved = request(context);
   if (mode === 'prepare') {
-    const pull = await validate(github, context, approved);
+    const {pull} = await validate(github, context, approved);
     core.setOutput('temporary_ref', approved.ref);
     core.setOutput('merge_sha', pull.merge_commit_sha);
     core.setOutput('base_sha', pull.base.sha);
@@ -87,7 +88,7 @@ module.exports = async function ({github, context, core, mode}) {
       ...context.repo, ref: `refs/${approved.ref}`, sha: pull.merge_commit_sha,
     });
     core.setOutput('ref_created', 'true');
-    await status(github, context, approved, pull.merge_commit_sha, 'pending',
+    await status(github, context, approved, 'pending',
       `Approved desktop tests for PR #${approved.number}, head ${approved.sha.slice(0, 12)}.`);
     await core.summary.addHeading('Approved fork desktop tests')
       .addRaw(`PR #${approved.number}\n\nReviewed head: ${approved.sha}\n\n` +
@@ -107,19 +108,25 @@ module.exports = async function ({github, context, core, mode}) {
     requireValue(ref.object.sha === mergeSha, 'The temporary ref changed; refusing to approve or delete it.');
   };
   try {
-    const pull = await validate(github, context, approved);
-    requireValue(pull.merge_commit_sha === mergeSha &&
-      pull.base.sha === process.env.APPROVED_BASE_SHA &&
+    const {pull, merge} = await validate(github, context, approved);
+    requireValue(pull.base.sha === process.env.APPROVED_BASE_SHA &&
       String(pull.head.repo.id) === process.env.APPROVED_FORK_ID,
-    'The PR head, base, or merge changed. A new approval is required.');
+    'The PR head, base, or fork changed. A new approval is required.');
     await checkOwnedRef();
+    const testedMerge = (await github.rest.git.getCommit({
+      ...context.repo, commit_sha: mergeSha,
+    })).data;
+    requireValue(testedMerge.parents.length === 2 &&
+      testedMerge.parents.every((parent, index) => parent.sha === merge.parents[index].sha) &&
+      testedMerge.tree?.sha === merge.tree.sha,
+    'The tested merge parents or tree changed. A new approval is required.');
     const passed = ['PREPARE_RESULT', 'START_RESULT', 'TEST_RESULT', 'DEALLOCATE_RESULT']
       .every(key => process.env[key] === 'success');
-    await status(github, context, approved, mergeSha, passed ? 'success' : 'failure',
+    await status(github, context, approved, passed ? 'success' : 'failure',
       passed ? 'Full approved desktop suite passed for this exact head and base.' :
         'Approved desktop validation did not complete successfully. See the run.');
   } catch (error) {
-    await status(github, context, approved, mergeSha, 'error',
+    await status(github, context, approved, 'error',
       'Approval expired or could not be verified. Review the current commit and approve again.');
     throw error;
   } finally {

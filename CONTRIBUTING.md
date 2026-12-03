@@ -232,16 +232,18 @@ permission to request cloud tokens. Separate hosted jobs start and stop the VM. 
 never run contributor code. The temporary branch does not become a replacement PR.
 
 The original PR receives the required **PR integration tests** commit status on the
-tested merge commit. When desktop tests are needed, the automatic fork job uses a
+reviewed head commit. When desktop tests are needed, the automatic fork job uses a
 different name, **Fork desktop approval required**, so it cannot satisfy that
 requirement without approved tests.
-GitHub evaluates the merge commit when it has checks. Reporting only on the fork head,
-or using the manual run's own job check, would not reliably meet that requirement.
+GitHub can regenerate its temporary test merge commit without changing any code.
+Reporting on the reviewed head keeps the result attached to a stable commit, rather
+than leaving it on a temporary merge commit that GitHub no longer uses.
 The run link records the reviewed head, base, and tested merge.
 
-A new contributor commit needs a new review and dispatch. A changed base or test merge
-also invalidates the run: the reporter checks all three identities again before
-publishing success. A stale result is never copied to the new commit. The full suite,
+A new contributor commit needs a new review and dispatch. A changed base, merge parents,
+or merged file contents also invalidates the run: the reporter checks these again before
+publishing success. A regenerated merge with the same parents and file contents remains
+valid. A stale result is never copied to a new head commit. The full suite,
 runner startup, and VM deallocation must all succeed.
 
 The reporter removes only its own temporary branch and only while it still points to
