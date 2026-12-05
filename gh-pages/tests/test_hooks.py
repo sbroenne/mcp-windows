@@ -157,7 +157,7 @@ class DocumentationHooksTests(unittest.TestCase):
             self.assertIn("[changes-only measurement](/benchmark/)", screenshot)
             real_apps = (output / "real-app-benchmark.md").read_text(encoding="utf-8")
             self.assertIn("## Tasks", real_apps)
-            self.assertIn("## Reproduce the real-app comparison", real_apps)
+            self.assertIn("The live comparison suite is no longer included", real_apps)
             self.assertNotIn("# Real Windows tasks:", real_apps)
 
 

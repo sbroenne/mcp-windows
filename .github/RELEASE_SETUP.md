@@ -6,8 +6,6 @@ This document explains how to configure the GitHub infrastructure for the Window
 
 The release workflow (`.github/workflows/release-unified.yml`) is a unified workflow that builds and publishes all Windows MCP Server components (standalone binaries and VS Code extension) with a single version number.
 
-LLM integration tests are intentionally manual-only. They are never invoked by PR, CI, or release workflows; run them separately through the dedicated **LLM Integration Tests** workflow when needed.
-
 The release workflow requires the **GitHub Secrets** configuration for VS Code Marketplace publishing described below.
 
 ## Architecture
@@ -61,10 +59,6 @@ Go to your GitHub repository → Settings → Secrets and variables → Actions.
    - **Scopes**: Marketplace → Manage
 4. Copy the token (shown only once!)
 
-## Manual LLM Tests
-
-LLM tests run against **GPT-5.5 via GitHub Copilot**. They are intentionally isolated from releases and all automatic workflows. To run them, open GitHub Actions, select **LLM Integration Tests**, choose **Run workflow**, and optionally specify one scenario. The model is configured in `tests/Sbroenne.WindowsMcp.LLM.Tests/conftest.py`.
-
 ## How to Release
 
 The new release process uses a unified workflow that is triggered manually via workflow_dispatch:
@@ -100,42 +94,10 @@ To test the workflow without publishing:
    gh release delete v0.0.0-test --yes
    ```
 
-## Verification
-
-After setup, verify the configuration:
-
-### Test LLM Connection (Optional)
-
-Only needed if you want to run LLM tests locally:
-
-```powershell
-# Authenticate with GitHub (Copilot access required)
-gh auth login
-# or set a token directly:
-$env:GITHUB_TOKEN = "<your-copilot-enabled-token>"
-
-# Run a quick test
-cd tests/Sbroenne.WindowsMcp.LLM.Tests
-uv run pytest -v
-```
-
-## Troubleshooting
-
-### LLM tests fail to authenticate
-
-For local runs, confirm `gh auth status` succeeds or that `GITHUB_TOKEN` is set to a Copilot-enabled token. For GitHub-hosted runs, use the dedicated manual **LLM Integration Tests** workflow.
-
-### LLM Tests Fail with "No GUI session"
-
-GitHub Actions `windows-latest` runners have a desktop session by default. If tests fail with GUI errors:
-- Ensure tests don't require interactive user input
-- Check that target applications (Notepad, Paint, etc.) are available on the runner
-
 ## Security Considerations
 
 1. **No secrets in code** — All credentials are in GitHub Secrets
 2. **Manual approval** — Releases are triggered manually via workflow_dispatch, not automatically on push
-3. **Test isolation** — LLM tests can only be started through their dedicated workflow_dispatch trigger
 
 ## Migration from Old Release Process
 
@@ -184,4 +146,3 @@ The new unified workflow:
 ## References
 
 - [Publishing VS Code Extensions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
-- [pytest-skill-engineering](https://github.com/sbroenne/pytest-skill-engineering) — LLM testing framework

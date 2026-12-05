@@ -559,4 +559,4 @@ class TrialBridge:
 
 
 if __name__ == "__main__":
-    raise SystemExit("Run the comparison with pytest-skill-engineering in tests\\usage_evals; see its README.")
+    raise SystemExit("The live real-app comparison is no longer included in this repository.")

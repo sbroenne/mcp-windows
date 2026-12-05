@@ -73,6 +73,15 @@ public sealed partial class UIAutomationService
             }
 
             var result = await probe().ConfigureAwait(false);
+
+            // A probe cut off by the deadline proves nothing new; keep the earlier missing-window explanation.
+            if (result.ErrorType == UIAutomationErrorType.Timeout &&
+                lastResult?.ErrorType == UIAutomationErrorType.WindowNotFound &&
+                elapsedMilliseconds() >= timeoutMs)
+            {
+                continue;
+            }
+
             if (result.Diagnostics is not null)
             {
                 var elapsed = elapsedMilliseconds();
