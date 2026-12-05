@@ -33,6 +33,9 @@ replace an earlier pending validation. Coordinate PR creation, pushes to open PR
 manual dispatches before using the shared runner. Do not cancel another owner's run.
 Wait until the entire group is empty, including VM deallocation, before the next
 owner publishes or dispatches work. A run starting is not permission to queue another.
+To retry a desktop run, use **Re-run all jobs** (`gh run rerun <id>`), never only failed
+jobs (`--failed`): the VM is already deallocated, and a failed-only rerun skips the
+successful startup job, so the suite waits for an offline runner until GitHub cancels it.
 Do not mix queue policies across active branches: a trial of `queue: max` was accepted
 but canceled during runner startup when another branch submitted work. Changing the
 queue policy needs a separate coordinated rollout, not an assumption that work is safe.
