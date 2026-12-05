@@ -27,7 +27,8 @@ internal static class ChromiumPageWaiter
                     ControlType = controlType,
                     ContentViewOnly = false,
                     MaxDepth = 20,
-                    TimeoutMs = 1000
+                    // Live pages such as GitHub can take over a second to scan completely.
+                    TimeoutMs = (int)Math.Clamp((timeout - clock.Elapsed).TotalMilliseconds, 1000, 5000)
                 },
                 cancellationToken);
 

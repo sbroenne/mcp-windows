@@ -42,16 +42,3 @@ updates:
       - "sbroenne"
     commit-message:
       prefix: "ci"
-
-  # Python dependencies for the LLM integration tests
-  - package-ecosystem: "pip"
-    directory: "/tests/Sbroenne.WindowsMcp.LLM.Tests"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-    reviewers:
-      - "sbroenne"
-    commit-message:
-      prefix: "deps"

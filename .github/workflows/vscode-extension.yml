@@ -1,0 +1,58 @@
+name: VS Code Extension
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'vscode-extension/**'
+      - 'scripts/validate_npm_lockfiles.py'
+      - '.github/workflows/vscode-extension.yml'
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-extension-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  vscode-extension:
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Setup Python for Lockfile Checks
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+
+    - name: Validate npm Lockfile Portability
+      timeout-minutes: 2
+      run: python scripts/validate_npm_lockfiles.py
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: vscode-extension/package-lock.json
+
+    - name: Install Dependencies
+      working-directory: vscode-extension
+      run: npm ci --no-audit --no-fund
+
+    - name: Check Manifest Compatibility
+      working-directory: vscode-extension
+      run: npm test
+
+    - name: Lint
+      working-directory: vscode-extension
+      run: npm run lint
+
+    - name: Compile
+      working-directory: vscode-extension
+      run: npm run compile

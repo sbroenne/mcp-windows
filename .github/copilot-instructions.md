@@ -91,13 +91,11 @@ These are the reference implementations for Windows UI automation patterns:
 Quick reference:
 - **Unit tests**: `dotnet test --filter "FullyQualifiedName~Unit"`
 - **Integration tests**: `dotnet test --filter "FullyQualifiedName~Integration"` (ALL MUST PASS)
-- **LLM tests**: `cd tests/Sbroenne.WindowsMcp.LLM.Tests && uv run pytest -v` (expensive - only when requested)
 
 ### Use the shared AI testing framework
 
 - Run model-driven tests and benchmarks through **pytest-skill-engineering**, including
   controls-versus-screenshots comparisons, model comparisons, and token/time measurements.
-  Start from the existing setup in `tests/usage_evals`.
 - Keep Windows-specific setup, owned-app cleanup, task data, and independent saved-result
   checks here. Let the shared framework manage model sessions, execution records, usage,
   and reports. Do not add standalone SDK runners or a second reporting system.
