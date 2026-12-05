@@ -180,6 +180,89 @@ Types:
 
 ## Testing
 
+Automatic desktop tests run only when a PR changes application code, desktop-test
+code or assets, or build/dependency files. Workflow, helper-script, documentation,
+VS Code extension, and model-evaluation changes alone use their normal checks
+without starting the Windows desktop. The required **PR integration tests** check
+explicitly reports when desktop tests are not needed. It fails if change detection
+fails. Renames and deletions count; diffs of 300 files or more still require desktop
+tests because GitHub may not return every changed file.
+Quick checks stay outside the shared desktop queue. Only the reusable desktop worker
+holds that queue slot, from runner startup through VM cleanup and result reporting.
+
+Manual runs keep their selected scope. Approved fork runs always require the full
+desktop suite, even if an automatic run would not need it.
+
+### Maintainer-approved desktop tests for fork PRs
+
+Keep the contributor's PR and discussion. Do not open a replacement PR or push to
+their branch. A maintainer with repository write access can approve the full desktop
+suite for one reviewed fork commit:
+
+```powershell
+gh workflow run integration-tests.yml --repo sbroenne/mcp-windows --ref main `
+  -f scope=all -f fork_pr=PR_NUMBER -f fork_sha=FULL_40_CHARACTER_REVIEWED_HEAD_SHA
+```
+
+Replace both placeholders with the PR number and the exact head commit you reviewed.
+Do not fetch a fresh head SHA inside this command: it could approve code you have not
+reviewed. This workflow and its helper must already be on the default branch. Always
+dispatch on `main`, never on a contributor branch or the temporary testing branch.
+Leave both fork inputs empty for ordinary manual runs; their existing scopes still work.
+Existing PRs also need checks using the current workflow. An old failed Actions check
+named **PR integration tests** cannot be overridden by a commit status with that name.
+Bring the PR up to date with the default branch before approving its new head SHA.
+
+**Before dispatching, reserve the shared desktop runner and wait for its entire
+workflow group to be empty**, including VM deallocation and runner maintenance.
+There is only one running and one pending slot. Another dispatch can replace
+someone else's pending run even with cancellation disabled. Do not cancel their run.
+
+Approval authorizes the reviewed code, build steps, and dependencies to run on the
+shared Windows machine. Review them accordingly; a read-only token is not a sandbox.
+The workflow checks the approving and rerun actors' write access, the fork and base
+repository identities, the full head SHA, and the current base and merge commits.
+Narrow scopes cannot produce an approved fork result.
+
+Trusted default-branch code creates an internal
+`approved-fork/pr-<number>/run-<run-id>-<attempt>` branch at the PR's test merge commit.
+The existing full desktop suite checks out that exact commit with read-only repository
+access. It has no saved Git credentials, Actions package cache, Azure credentials, or
+permission to request cloud tokens. Separate hosted jobs start and stop the VM. They
+never run contributor code. The temporary branch does not become a replacement PR.
+
+The original PR receives the required **PR integration tests** commit status on the
+reviewed head commit. When desktop tests are needed, the automatic fork job uses a
+different name, **Fork desktop approval required**, so it cannot satisfy that
+requirement without approved tests.
+GitHub can regenerate its temporary test merge commit without changing any code.
+Reporting on the reviewed head keeps the result attached to a stable commit, rather
+than leaving it on a temporary merge commit that GitHub no longer uses.
+The run link records the reviewed head, base, and tested merge.
+
+A new contributor commit needs a new review and dispatch. A changed base, merge parents,
+or merged file contents also invalidates the run: the reporter checks these again before
+publishing success. A regenerated merge with the same parents and file contents remains
+valid. A stale result is never copied to a new head commit. The full suite,
+runner startup, and VM deallocation must all succeed.
+
+The reporter removes only its own temporary branch and only while it still points to
+the approved merge. Cancellation, an API outage, or changed branch permissions can
+prevent reporting or cleanup. Treat a pending or missing result as **not passed**.
+Inspect the run summary and remove only its named temporary branch after verifying
+the target commit and that the run has finished; do not delete branches by prefix.
+If the branch moved, investigate instead of deleting it automatically. Rerunning the
+workflow checks the current PR and permissions again; it cannot approve a different SHA.
+Use **Re-run all jobs**, not only failed jobs: a new attempt needs its own temporary
+branch and fresh validation. The workflow does not request a stronger token if GitHub
+or branch rules reject ref creation or status updates; it fails and leaves the PR blocked.
+
+The non-desktop regression checks use Python and Node.js and make no GitHub API calls:
+
+```powershell
+python -m unittest scripts.tests.test_approved_fork_checks
+```
+
 ### Running Tests
 
 ```bash
@@ -198,7 +281,6 @@ dotnet test --filter "FullyQualifiedName~MouseInputServiceTests"
 dotnet test tests/Sbroenne.WindowsMcp.Tests/Sbroenne.WindowsMcp.Tests.csproj `
   --configuration Debug --collect:"XPlat Code Coverage" --settings .runsettings
 # Cobertura reports land under TestResults/<guid>/coverage.cobertura.xml
-# CI collects the same report and uploads it as the "code-coverage" artifact.
 ```
 
 ### Writing Tests
@@ -224,65 +306,6 @@ public void Click_WithValidCoordinates_SendsClickInput()
     Assert.True(result.Success);
 }
 ```
-
-### LLM Integration Tests
-
-LLM integration tests verify that AI agents can correctly use the MCP tools with **real AI models**. These tests are critical because:
-
-- **Tool descriptions must be LLM-friendly** — If an AI misunderstands a parameter, it fails silently
-- **Response formats affect reasoning** — Structured hints guide the LLM to correct next steps  
-- **Edge cases surface quickly** — Real models find ambiguities that unit tests miss
-
-These tests use [pytest-skill-engineering](https://github.com/sbroenne/pytest-skill-engineering) and require:
-- GitHub authentication (`GITHUB_TOKEN` or an existing `gh auth login`)
-- Windows desktop session with GUI access
-- Python 3.12+ and uv
-
-**LLM tests are intentionally manual-only.** They never run as part of PR, CI, or release workflows. Run them from the dedicated **LLM Integration Tests** workflow in GitHub Actions, or locally as described below. See [.github/RELEASE_SETUP.md](.github/RELEASE_SETUP.md) for details.
-
-#### Running LLM Tests
-
-```powershell
-# Run all LLM tests
-cd tests/Sbroenne.WindowsMcp.LLM.Tests
-uv run pytest -v
-
-# Run specific test
-uv run pytest test_notepad_ui.py -v
-
-# Run integration tests
-uv run pytest integration/ -v
-```
-
-#### Available Test Suites
-
-| Test File | Description |
-|-----------|-------------|
-| `integration/test_window_management.py` | Find, activate, move, resize windows |
-| `integration/test_window_activate.py` | Window activation |
-| `test_notepad_ui.py` / `integration/test_file_dialog.py` | Notepad UI automation and Save As dialogs |
-| `test_paint_workflow.py` / `integration/test_paint_ui.py` | Paint ribbon UI and canvas drawing |
-| `integration/test_screenshot.py` / `test_screenshot_workflow.py` | Screenshot capture with annotations |
-| `integration/test_keyboard_mouse.py` | Keyboard and mouse control |
-| `integration/test_run_dialog.py` / `integration/test_app_tool_uwp.py` | App launch (classic + UWP) |
-| `test_calculator_workflow.py` / `eval/` | Multi-step, real-world workflows |
-
-#### Test Design Principles
-
-- **Use well-known apps**: Tests target Notepad, Paint, Calculator (apps LLMs recognize)
-- **Manual-only execution**: Run the suite explicitly through the dedicated workflow or locally
-- **Real model**: Tests run against GPT-5.5 via GitHub Copilot
-- **Token tracking**: Tests report token usage to validate optimization
-
-#### Adding New LLM Tests
-
-1. Create a new YAML file in `tests/Sbroenne.WindowsMcp.LLM.Tests/Scenarios/`
-2. Follow the existing test structure with sessions, tests, and assertions
-3. Use `app` tool to launch applications LLMs know (not custom paths)
-4. Include assertions for `tool_called`, `no_hallucinated_tools`, and `output_regex`
-5. Run locally before committing
-
-See [`tests/Sbroenne.WindowsMcp.LLM.Tests/README.md`](tests/Sbroenne.WindowsMcp.LLM.Tests/README.md) for complete documentation.
 
 ## Code Style
 

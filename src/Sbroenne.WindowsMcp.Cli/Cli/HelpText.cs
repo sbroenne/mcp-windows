@@ -114,6 +114,8 @@ internal static class HelpText
             options: --handle --title --process --filter --regex --include-all-desktops
                      --x --y --width --height --timeout-ms --target --monitor-index
                      --state --exclude-title --discard-changes
+            list, find, and wait_for return the root window's automationId when available.
+            Empty, numeric, or unreadable IDs are omitted. Use it to match a window to source code.
 
         ui snapshot --window <h> [--parent-element-id <id>] [--max-depth <n>] [--control-type <t>]
                     [--mode full|auto|reset] [--since <snapshot-token>]

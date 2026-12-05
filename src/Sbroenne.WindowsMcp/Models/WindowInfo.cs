@@ -20,6 +20,13 @@ public sealed record WindowInfo
     public required string Title { get; init; }
 
     /// <summary>
+    /// Gets the root window's developer-assigned UI Automation ID, when available.
+    /// </summary>
+    [JsonPropertyName("automationId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AutomationId { get; init; }
+
+    /// <summary>
     /// Gets the window class name (e.g., "Notepad", "Chrome_WidgetWin_1").
     /// </summary>
     [JsonPropertyName("class_name")]

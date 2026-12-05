@@ -10,7 +10,6 @@
 2. **Surgical integration tests** - Test ONLY the specific feature you modified (e.g., `--filter "FullyQualifiedName~Keyboard"`)
 3. **Related integration tests** - Test closely related functionality if surgical tests pass
 4. **Full integration test suite** - EXPENSIVE. Only after surgical tests pass and before committing
-5. **LLM tests** - VERY EXPENSIVE (cost money, take many minutes). Only when specifically requested
 
 **NEVER run the full integration test suite as the first step!** Run targeted tests for your changes first.
 
@@ -18,43 +17,39 @@
 
 ## Test Harnesses
 
+Automatic desktop runs are for application code, desktop tests/assets, and
+build/dependency changes. Workflow, helper-script, documentation, VS Code extension,
+and model-evaluation changes alone must not start the desktop runner. Keep the required
+gate active with an explicit not-needed result; do not filter out the entire workflow
+and leave the required check missing. Change detection uses the event's exact commits,
+counts renames and deletions, and never skips tests after an API failure or potentially
+truncated file list. Manual scopes and full approved-fork runs remain available.
+Keep change detection and the required gate outside the shared desktop lock. Only
+`windows-desktop-worker.yml` holds it, covering startup, tests, cleanup, and reporting.
+
 The shared Windows UI workflow allows one running workflow and one pending workflow.
 `cancel-in-progress: false` does not preserve multiple pending runs: a new trigger can
 replace an earlier pending validation. Coordinate PR creation, pushes to open PRs, and
 manual dispatches before using the shared runner. Do not cancel another owner's run.
 Wait until the entire group is empty, including VM deallocation, before the next
 owner publishes or dispatches work. A run starting is not permission to queue another.
+To retry a desktop run, use **Re-run all jobs** (`gh run rerun <id>`), never only failed
+jobs (`--failed`): the VM is already deallocated, and a failed-only rerun skips the
+successful startup job, so the suite waits for an offline runner until GitHub cancels it.
 Do not mix queue policies across active branches: a trial of `queue: max` was accepted
 but canceled during runner startup when another branch submitted work. Changing the
 queue policy needs a separate coordinated rollout, not an assumption that work is safe.
 
-### Fresh CLI/MCP Usage Evaluations
-
-All model-driven tests and benchmarks must use `sbroenne/pytest-skill-engineering`,
-including controls-versus-screenshots comparisons and token/time measurements.
-Do not create separate Copilot SDK runners, model-session loops, or report systems.
-Keep app setup, owned-process cleanup, task fixtures, and independent result checks
-in this repository; use the framework for execution, evidence, usage, and reports.
-Add missing reusable features to the framework and pin the version containing them
-before live execution. Static charts and tables may read saved framework reports
-without repeating model calls.
-
-`tests/usage_evals/` is a separate pytest-skill-engineering consumer for learning whether and how
-Windows MCP should improve, and for finding reusable framework gaps. Do not copy or migrate the
-older LLM scenarios into it. See its README for current framework prerequisites and live-run gates.
-
-Its deterministic checks run without models or desktop access:
-
-```powershell
-uv run --project tests\usage_evals pytest tests\usage_evals\tests\unit -q
-```
-
-Live runs require separate approval of the model and execution budget, built CLI/MCP executables,
-and an exclusive interactive desktop. Prefer a disposable account; an existing profile requires
-explicit owner reservation and confirmation that Notepad has no work to preserve. Reports label
-that weaker isolation separately. They verify actual files and unchanged targets,
-record route and evidence limitations, and keep baseline/candidate outcomes separate. Collection
-must not launch applications or call a model. Do not count default-skipped live cases as coverage.
+For fork PRs, use the maintainer-approved path in
+[CONTRIBUTING.md](../CONTRIBUTING.md#maintainer-approved-desktop-tests-for-fork-prs).
+Dispatch the trusted default-branch workflow with the explicitly reviewed full head
+SHA and `scope=all`. It tests an internal temporary ref at the exact current merge,
+reports the required status to the original PR, and removes only its own ref.
+Any head, base, or merge change needs fresh approval. Never run fork workflow
+definitions with write access or cloud credentials, and never replace the contributor PR.
+The deterministic guard tests are
+`python -m unittest scripts.tests.test_approved_fork_checks`; they need Node.js but no
+GitHub credentials, model calls, or desktop access.
 
 ### Electron Test Harness (Chromium/CEF Apps)
 
@@ -210,13 +205,14 @@ first search, and first whole-window text read. The CLI case finds a title and
 reads its observed ID from a separate command-line process. The edit case checks
 the saved presentation independently and verifies that the original is unchanged.
 
-Build both entry points, then run with the LLM test environment's Python:
+Build both entry points, then run with Python and the `mcp` and `pywin32`
+packages installed:
 
 ```powershell
 $env:MCP_TEST_DESKTOP_INPUT = "1"
 $env:MCP_TEST_POWERPOINT_SERVER = (Resolve-Path "src\Sbroenne.WindowsMcp\bin\Release\net10.0-windows10.0.22621.0\Sbroenne.WindowsMcp.exe").Path
 $env:MCP_TEST_POWERPOINT_CLI = (Resolve-Path "src\Sbroenne.WindowsMcp.Cli\bin\Release\net10.0-windows10.0.22621.0\wincli.exe").Path
-tests\Sbroenne.WindowsMcp.LLM.Tests\.venv\Scripts\python.exe -m unittest discover -s scripts\tests -p test_powerpoint_discovery.py -v
+python -m unittest discover -s scripts\tests -p test_powerpoint_discovery.py -v
 ```
 
 The UI Automation worker uses MTA, the Windows threading mode recommended for
@@ -391,106 +387,4 @@ dotnet test tests\Sbroenne.WindowsMcp.Tests --filter "FullyQualifiedName~WinUIFi
 ```powershell
 # Only when specifically testing parsing/utility logic
 dotnet test tests\Sbroenne.WindowsMcp.Tests --filter "FullyQualifiedName~Unit" -v q
-```
-
-## LLM Tests
-
-**Location:** `tests/Sbroenne.WindowsMcp.LLM.Tests/Scenarios/`
-
-**IMPORTANT: LLM tests are EXPENSIVE (time and cost). Be surgical:**
-- Only run LLM tests when specifically requested by the user
-- Verify code changes compile and integration tests pass BEFORE running LLM tests
-- Never run LLM tests "just to check" - they cost real money
-
-### Running LLM Tests
-
-**Use pytest-aitest via uv:**
-
-```powershell
-cd tests/Sbroenne.WindowsMcp.LLM.Tests
-uv run pytest -v
-```
-
-**Common commands:**
-- `uv run pytest -v` — Run all LLM tests
-- `uv run pytest test_notepad_ui.py -v` — Run specific test
-- `uv run pytest integration/ -v` — Run integration tests
-- `uv run pytest --collect-only` — List available tests without running
-
-**Do NOT:**
-- Publish to .exe manually
-- Set MCP_PROJECT_PATH or TEST_RESULTS_PATH manually
-
-### Writing LLM Test Scenarios
-
-**NEVER modify test scenario USER prompts to include implementation hints.**
-
-Test scenarios represent what REAL USERS would say. If a test fails because the LLM can't figure something out:
-1. ✅ Improve the TOOL GUIDANCE (descriptions, parameter hints)
-2. ✅ Improve the SYSTEM PROMPTS (WindowsAutomationPrompts.cs)
-3. ❌ NEVER add hints to the test USER prompts (this defeats the purpose of the test)
-
-The test USER prompts should be:
-- Natural language a real user would type
-- Free of implementation details (tool names, parameter names, exact syntax)
-- The "specification" of what the LLM should be able to handle
-
-If a test fails, ASK THE USER before making changes - don't assume modifying test prompts is acceptable.
-
-### Writing Test Assertions
-
-Use `anyOf` to accept multiple valid approaches (LLMs may solve the same problem differently):
-
-```yaml
-assertions:
-  # Accept either keyboard_control or ui_type for typing
-  - anyOf:
-      - tool_name: keyboard_control
-      - tool_name: ui_type
-```
-
-Use `allOf` when multiple conditions must be true:
-
-```yaml
-assertions:
-  - allOf:
-      - tool_name: window_management
-      - tool_call_contains: '"action":"close"'
-      - tool_call_contains: '"handle"'
-```
-
-### Assertion Types Reference
-
-| Type | Description | Example |
-|------|-------------|---------|
-| `tool_name` | Verify specific tool was called | `tool_name: ui_click` |
-| `tool_call_contains` | Tool args contain text | `tool_call_contains: '"handle":"123"'` |
-| `response_contains` | Response contains text | `response_contains: "success"` |
-| `anyOf` | ANY child passes (OR) | See above |
-| `allOf` | ALL children pass (AND) | See above |
-| `not` | Child must FAIL | `not: { tool_name: mouse_control }` |
-
-### Example Scenario Structure
-
-```yaml
-name: "Descriptive Test Name"
-test_delay: 60s
-
-mcp_servers:
-  - name: windows-mcp
-    command: "{{SERVER_COMMAND}}"
-
-scenarios:
-  - name: "Scenario Name"
-    model: "{{MODEL}}"
-    system_prompt: |
-      You are a Windows automation assistant.
-    
-    steps:
-      - prompt: "Natural language user request here."
-        assertions:
-          - tool_name: expected_tool
-          - anyOf:
-              - tool_call_contains: '"param":"value1"'
-              - tool_call_contains: '"param":"value2"'
 ```

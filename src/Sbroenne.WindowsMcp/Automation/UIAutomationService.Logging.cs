@@ -7,6 +7,9 @@ namespace Sbroenne.WindowsMcp.Automation;
 /// </summary>
 public sealed partial class UIAutomationService
 {
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read the root automation ID for window {WindowHandle}; returning window information without it")]
+    private static partial void LogWindowAutomationIdUnavailable(ILogger logger, nint windowHandle, Exception? ex);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Filename input observation failed, but the current owned dialog field contains the exact requested path: {ObservationError}")]
     private static partial void LogSaveFilenameObservationRecovered(ILogger logger, string observationError);
 

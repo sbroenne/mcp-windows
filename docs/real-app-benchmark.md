@@ -106,25 +106,5 @@ Any future public export must contain only settings, counts, request-audit
 metadata, and result hashes. It must exclude desktop images, raw window text,
 model messages, authentication, and local file paths.
 
-## Reproduce the real-app comparison
-
-Use an unlocked Windows desktop reserved for the benchmark. Install Notepad,
-Word, PowerPoint, and Chrome. Build the server and authenticate the GitHub CLI
-or provide `GITHUB_TOKEN`; never put a token in source files or reports.
-
-Run the no-model checks first:
-
-```powershell
-dotnet build src\Sbroenne.WindowsMcp -c Release
-uv run --project tests\usage_evals pytest tests\usage_evals\tests\unit -q
-uv run --project tests\usage_evals pytest tests\usage_evals\tests\comparison --collect-only -q
-```
-
-The live command is in
-[the evaluation guide](../tests/usage_evals/README.md#controls-versus-screenshots).
-It requires approval for 16 model sessions and an exclusive desktop. Without
-that opt-in, the comparison is skipped.
-
-Do not resume retired standalone runners or combine interrupted runs. Optional
-AI-generated report analysis is a separate paid operation and is not part of
-the comparison.
+The live comparison suite is no longer included in this repository. The results
+above describe the completed run and are not a current test result.

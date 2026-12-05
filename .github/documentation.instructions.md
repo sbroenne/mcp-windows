@@ -118,8 +118,6 @@ the Pages workflow's path filters when needed.
   rankings, or assumed end-to-end cost/speed savings.
 - Describe framework coverage accurately. A harness is not proof that every
   third-party application built on that framework works.
-- LLM tests run through a separate manual workflow, not automatically before
-  every release. Link the suite instead of copying unmaintained counts or pass rates.
 - Check actual release assets and installation files. Do not promise plugin
   bootstrap, automatic runtime setup, or bundled CLI downloads without evidence.
 - Use client-specific MCP configuration examples: clients do not all use the
