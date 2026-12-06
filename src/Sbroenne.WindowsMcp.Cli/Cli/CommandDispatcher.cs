@@ -82,7 +82,7 @@ internal static class CommandDispatcher
             "screenshot" => $"{WindowOptions} action no-annotate annotate target monitor-index monitor region-x region-y region-width region-height include-cursor cursor image-format format quality output-mode output-path out include-image",
             "file-save" or "filesave" or "save" => $"{WindowOptions} path file-path file trigger-mode {Diagnostics}",
             "file-open" or "fileopen" or "open" => $"{WindowOptions} path file-path file {Diagnostics} trigger-mode trigger timeout-ms timeout",
-            "process" or "proc" => "name pid sort-by sort limit force",
+            "process" or "proc" => "name pid sort-by sort limit force all-instances",
             "clipboard" or "clip" => "text",
             _ => null,
         };
@@ -250,6 +250,17 @@ internal static class CommandDispatcher
 
     private static async Task<int> ProcessAsync(ParsedArgs a, CancellationToken ct)
     {
+        var allInstancesValue = a.GetString("all-instances");
+        var allInstances = a.Has("all-instances");
+        if (allInstancesValue is "0" or "1")
+        {
+            allInstances = allInstancesValue == "1";
+        }
+        else if (allInstancesValue is not null && !bool.TryParse(allInstancesValue, out allInstances))
+        {
+            return Emit.Usage("process --all-instances must be true or false (or 1 or 0). Omit the value to enable it.");
+        }
+
         if (!EnumHelper.TryParse<ProcessAction>(a.Action, out var action))
         {
             return Emit.Usage(
@@ -271,6 +282,7 @@ internal static class CommandDispatcher
             sortBy,
             a.GetInt("limit"),
             a.GetFlag("force"),
+            allInstances,
             ct);
         return Emit.Result(result);
     }
