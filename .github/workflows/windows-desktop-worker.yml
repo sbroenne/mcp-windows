@@ -66,7 +66,7 @@ jobs:
           persist-credentials: false
       - name: Approve the exact fork commit
         id: approval
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           WINDOWS_UI_RUNNER_ENABLED: ${{ vars.WINDOWS_UI_RUNNER_ENABLED }}
         with:
@@ -421,7 +421,7 @@ jobs:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Verify the tested merge, report on the reviewed head, and clean up
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           WINDOWS_UI_RUNNER_ENABLED: ${{ vars.WINDOWS_UI_RUNNER_ENABLED }}
           TEMPORARY_REF: ${{ needs.prepare-fork.outputs.temporary_ref }}
