@@ -70,13 +70,14 @@ public sealed class ProcessService
     }
 
     /// <summary>
-    /// Terminates a process by PID, or every process matching a name.
+    /// Terminates a process by PID or an unambiguous name, or all name matches when explicitly requested.
     /// </summary>
     /// <param name="pid">The process id to terminate. Takes precedence over <paramref name="name"/>.</param>
-    /// <param name="name">The process name to terminate (all matches). Ignored when <paramref name="pid"/> is set.</param>
+    /// <param name="name">The exact process name to terminate. Ignored when <paramref name="pid"/> is set.</param>
     /// <param name="force">When true, also terminate the entire child process tree.</param>
+    /// <param name="allInstances">When true, allow terminating multiple name matches. Ignored when <paramref name="pid"/> is set.</param>
     /// <returns>A result describing the processes that were terminated, or a failure.</returns>
-    public ProcessResult Kill(int? pid = null, string? name = null, bool force = false)
+    public ProcessResult Kill(int? pid = null, string? name = null, bool force = false, bool allInstances = false)
     {
         if (pid is not null)
         {
@@ -85,7 +86,7 @@ public sealed class ProcessService
 
         if (!string.IsNullOrWhiteSpace(name))
         {
-            return KillByName(name, force);
+            return KillByName(name, force, allInstances);
         }
 
         return ProcessResult.CreateFailure("kill", "Provide either a pid or a name to terminate.");
@@ -132,7 +133,7 @@ public sealed class ProcessService
         }
     }
 
-    private ProcessResult KillByName(string name, bool force)
+    private ProcessResult KillByName(string name, bool force, bool allInstances)
     {
         var normalized = name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
         var matches = SysProcess.GetProcessesByName(normalized);
@@ -141,12 +142,24 @@ public sealed class ProcessService
             return ProcessResult.CreateFailure("kill", $"No running process is named '{name}'.");
         }
 
-        var killed = new List<ProcessSummary>();
-        var errors = new List<string>();
-
-        foreach (var process in matches)
+        try
         {
-            using (process)
+            if (matches.Length > 1 && !allInstances)
+            {
+                return ProcessResult.CreateFailure(
+                    "kill",
+                    $"Several processes are named '{name}'. Nothing was terminated. " +
+                    "Choose a pid from candidates, or set allInstances=true (CLI: --all-instances) to terminate all matches.") with
+                {
+                    Candidates = matches.Select(process => DescribeCandidate(process, normalized)).ToList(),
+                    Count = 0
+                };
+            }
+
+            var killed = new List<ProcessSummary>();
+            var errors = new List<string>();
+
+            foreach (var process in matches)
             {
                 var summary = TryDescribe(process);
                 var pid = summary?.Pid ?? SafePid(process);
@@ -168,15 +181,47 @@ public sealed class ProcessService
                     errors.Add($"pid {pid}: {ex.Message}");
                 }
             }
-        }
 
-        if (killed.Count == 0)
+            if (killed.Count == 0)
+            {
+                return ProcessResult.CreateFailure(
+                    "kill", $"Could not terminate any process named '{name}': {string.Join("; ", errors)}.");
+            }
+
+            return ProcessResult.CreateKillSuccess(killed);
+        }
+        finally
         {
-            return ProcessResult.CreateFailure(
-                "kill", $"Could not terminate any process named '{name}': {string.Join("; ", errors)}.");
+            foreach (var process in matches)
+            {
+                process.Dispose();
+            }
+        }
+    }
+
+    private static ProcessCandidate DescribeCandidate(SysProcess process, string name)
+    {
+        DateTimeOffset? startTime;
+        try
+        {
+            startTime = process.StartTime.ToUniversalTime();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            startTime = null;
         }
 
-        return ProcessResult.CreateKillSuccess(killed);
+        string? mainWindowTitle;
+        try
+        {
+            mainWindowTitle = process.MainWindowTitle;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            mainWindowTitle = null;
+        }
+
+        return new ProcessCandidate(process.Id, TryGetProcessName(process) ?? name, startTime, mainWindowTitle);
     }
 
     internal static bool IsProtected(int pid, string? name)
