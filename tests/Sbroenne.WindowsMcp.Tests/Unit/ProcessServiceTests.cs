@@ -92,6 +92,25 @@ public sealed class ProcessServiceTests
     }
 
     [Fact]
+    public void Kill_UnknownName_Fails()
+    {
+        var result = _service.Kill(name: $"missing-{Guid.NewGuid():N}");
+
+        Assert.False(result.Success);
+        Assert.Contains("No running process", result.Error, StringComparison.Ordinal);
+        Assert.Null(result.Candidates);
+    }
+
+    [Fact]
+    public void Kill_CurrentPid_WithAllInstances_IsStillProtected()
+    {
+        var result = _service.Kill(pid: Environment.ProcessId, allInstances: true);
+
+        Assert.False(result.Success);
+        Assert.Contains("protected", result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Kill_ProtectedProcessByName_IsRefused_AndNeverTerminated()
     {
         // csrss.exe is a critical Windows process present on every session; the service must refuse

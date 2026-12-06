@@ -36,6 +36,11 @@ public sealed record ProcessResult
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ProcessSummary>? Killed { get; init; }
 
+    /// <summary>Gets the candidates when termination by name was refused because several processes matched.</summary>
+    [JsonPropertyName("candidates")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ProcessCandidate>? Candidates { get; init; }
+
     /// <summary>Gets the error message when the operation failed.</summary>
     [JsonPropertyName("error")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Sbroenne.WindowsMcp.Models;
+using Sbroenne.WindowsMcp.Tools;
 
 namespace Sbroenne.WindowsMcp.Tests.Unit;
 
@@ -68,5 +69,33 @@ public sealed class ProcessResultTests
         // list-only field must be omitted for a kill result
         Assert.DoesNotContain("\"processes\"", json);
         Assert.DoesNotContain("\"error\"", json);
+        Assert.DoesNotContain("\"candidates\"", json);
+    }
+
+    [Fact]
+    public void Serialization_Candidates_PreservesUnavailableDetailsAndEmptyWindowTitle()
+    {
+        var result = ProcessResult.CreateFailure("kill", "Choose a pid.") with
+        {
+            Count = 0,
+            Candidates =
+            [
+                new(42, "helper", null, null),
+                new(43, "helper", DateTimeOffset.UnixEpoch, string.Empty),
+            ]
+        };
+
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(result, WindowsToolsBase.JsonOptions));
+
+        var root = document.RootElement;
+        Assert.False(root.GetProperty("success").GetBoolean());
+        Assert.True(root.GetProperty("isError").GetBoolean());
+        Assert.Equal(0, root.GetProperty("count").GetInt32());
+        Assert.False(root.TryGetProperty("killed", out _));
+        var candidates = root.GetProperty("candidates");
+        Assert.Equal(42, candidates[0].GetProperty("pid").GetInt32());
+        Assert.Equal(JsonValueKind.Null, candidates[0].GetProperty("startTime").ValueKind);
+        Assert.Equal(JsonValueKind.Null, candidates[0].GetProperty("mainWindowTitle").ValueKind);
+        Assert.Equal(string.Empty, candidates[1].GetProperty("mainWindowTitle").GetString());
     }
 }

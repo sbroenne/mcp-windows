@@ -716,18 +716,26 @@ List and terminate running processes, task-manager style — useful for finding 
 | Parameter | Description | Required |
 |-----------|-------------|----------|
 | `action` | `list` (enumerate) or `kill` (terminate) | Yes |
-| `name` | For `list`: case-insensitive substring filter. For `kill`: terminate all processes with this name | For kill (or `pid`) |
+| `name` | For `list`: case-insensitive substring filter. For `kill`: exact process name, with optional `.exe` suffix. Several matches require `allInstances=true` | For kill (or `pid`) |
 | `pid` | For `kill`: the process id to terminate (takes precedence over `name`) | For kill (or `name`) |
 | `sortBy` | For `list`: `memory` (default), `name`, or `pid` | No |
 | `limit` | For `list`: max rows to return (1–500, default 20) | No |
 | `force` | For `kill`: also terminate the entire child process tree | No |
+| `allInstances` | For `kill` by name: allow terminating every matching process. Default: `false`. Ignored when `pid` is supplied | No |
 
 ### Capabilities
 
 - `list` returns `pid`, `name`, and `memoryMb` per process, ordered for token economy
-- `kill` by `pid` (precise) or by `name` (all matches)
+- `kill` by `pid` selects one process. By `name`, it terminates a single match. When several processes match, it stops none and returns an error with `count: 0` and a `candidates` list
+- Each candidate has `pid`, `name`, `startTime` (UTC), and `mainWindowTitle`. An unavailable start time or title is `null`; an empty string means no main window title was reported
+- Choose a candidate's PID, or explicitly set `allInstances=true` to terminate all name matches. `force=true` only controls child processes and does not bypass this safeguard
 - Critical Windows processes (System, csrss, wininit, winlogon, services, lsass, …) and the automation server's own process are **protected** — the tool refuses to terminate them
 - CPU usage is intentionally not reported (an accurate percentage requires sampling over time, which would add latency)
+
+For the command line, use `wincli process kill --pid 12345` to select one process.
+Use `wincli process kill --name node --all-instances` only when you intend to stop
+every process with that name. Add `--force` only when their child processes should
+also be stopped. Omit `--all-instances` for the safe default.
 
 ---
 
