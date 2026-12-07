@@ -73,5 +73,10 @@ public enum ScreenshotErrorCode
     /// <summary>
     /// Window specified by handle was not found.
     /// </summary>
-    WindowNotFound = 13
+    WindowNotFound = 13,
+
+    /// <summary>
+    /// The Windows session is disconnected (for example a closed Remote Desktop window), so it has no display to capture.
+    /// </summary>
+    SessionDisconnected = 14
 }

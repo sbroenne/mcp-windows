@@ -10,6 +10,7 @@ public sealed class ScreenshotService
 {
     private readonly MonitorService _monitorService;
     private readonly Automation.SecureDesktopDetector _secureDesktopDetector;
+    private readonly Automation.SessionConnectionDetector _sessionConnectionDetector;
     private readonly ImageProcessor _imageProcessor;
 
     /// <summary>
@@ -18,13 +19,16 @@ public sealed class ScreenshotService
     /// <param name="monitorService">The monitor enumeration service.</param>
     /// <param name="secureDesktopDetector">The secure desktop detector.</param>
     /// <param name="imageProcessor">The image processor for scaling and encoding.</param>
+    /// <param name="sessionConnectionDetector">The session connection detector; defaults to the real one.</param>
     public ScreenshotService(
         MonitorService monitorService,
         Automation.SecureDesktopDetector secureDesktopDetector,
-        ImageProcessor imageProcessor)
+        ImageProcessor imageProcessor,
+        Automation.SessionConnectionDetector? sessionConnectionDetector = null)
     {
         _monitorService = monitorService;
         _secureDesktopDetector = secureDesktopDetector;
+        _sessionConnectionDetector = sessionConnectionDetector ?? new Automation.SessionConnectionDetector();
         _imageProcessor = imageProcessor;
     }
 
@@ -42,6 +46,15 @@ public sealed class ScreenshotService
             if (request.Action == ScreenshotAction.ListMonitors)
             {
                 return HandleListMonitors();
+            }
+
+            // A disconnected session has no display. Say so before the secure desktop check,
+            // which would report the same state as a UAC prompt or lock screen.
+            if (_sessionConnectionDetector.IsSessionDisconnected())
+            {
+                return ScreenshotControlResult.Error(
+                    ScreenshotErrorCode.SessionDisconnected,
+                    "This Windows session is disconnected (for example a closed Remote Desktop window), so it has no display to capture. Reconnect to the session and try again.");
             }
 
             // Check for secure desktop before any capture operation
