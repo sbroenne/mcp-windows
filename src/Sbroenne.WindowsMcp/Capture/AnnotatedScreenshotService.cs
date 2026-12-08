@@ -70,6 +70,12 @@ public sealed class AnnotatedScreenshotService
     {
         try
         {
+            if (_screenshotService.GetCaptureAvailabilityError() is { } availabilityError)
+            {
+                return AnnotatedScreenshotResult.CreateFailure(
+                    availabilityError.Message, availabilityError.ErrorCode);
+            }
+
             nint targetWindowHandle;
             string? targetWindowHandleString;
 
@@ -111,7 +117,7 @@ public sealed class AnnotatedScreenshotService
             if (!screenshotResult.Success || screenshotResult.ImageData == null)
             {
                 return AnnotatedScreenshotResult.CreateFailure(
-                    screenshotResult.Message ?? "Failed to capture screenshot");
+                    screenshotResult.Message, screenshotResult.ErrorCode);
             }
 
             // Step 3: Get window bounds for coordinate translation

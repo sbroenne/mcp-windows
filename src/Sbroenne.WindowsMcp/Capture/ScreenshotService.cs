@@ -48,21 +48,9 @@ public sealed class ScreenshotService
                 return HandleListMonitors();
             }
 
-            // A disconnected session has no display. Say so before the secure desktop check,
-            // which would report the same state as a UAC prompt or lock screen.
-            if (_sessionConnectionDetector.IsSessionDisconnected())
+            if (GetCaptureAvailabilityError() is { } availabilityError)
             {
-                return ScreenshotControlResult.Error(
-                    ScreenshotErrorCode.SessionDisconnected,
-                    "This Windows session is disconnected (for example a closed Remote Desktop window), so it has no display to capture. Reconnect to the session and try again.");
-            }
-
-            // Check for secure desktop before any capture operation
-            if (_secureDesktopDetector.IsSecureDesktopActive())
-            {
-                return ScreenshotControlResult.Error(
-                    ScreenshotErrorCode.SecureDesktopActive,
-                    "Cannot capture screenshot while secure desktop (UAC/lock screen) is active");
+                return availabilityError;
             }
 
             // Route to appropriate capture method
@@ -94,6 +82,23 @@ public sealed class ScreenshotService
                 ScreenshotErrorCode.CaptureError,
                 $"Screenshot capture failed: {ex.Message}");
         }
+    }
+
+    internal ScreenshotControlResult? GetCaptureAvailabilityError()
+    {
+        // A disconnected session can also look like a secure desktop. Check it first.
+        if (_sessionConnectionDetector.IsSessionDisconnected())
+        {
+            return ScreenshotControlResult.Error(
+                ScreenshotErrorCode.SessionDisconnected,
+                "This Windows session is disconnected (for example a closed Remote Desktop window), so it has no display to capture. Reconnect to the session and try again.");
+        }
+
+        return _secureDesktopDetector.IsSecureDesktopActive()
+            ? ScreenshotControlResult.Error(
+                ScreenshotErrorCode.SecureDesktopActive,
+                "Cannot capture screenshot while secure desktop (UAC/lock screen) is active")
+            : null;
     }
 
     /// <summary>

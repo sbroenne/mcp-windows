@@ -59,6 +59,11 @@ public sealed record AnnotatedScreenshotResult
     public string? ErrorMessage { get; init; }
 
     /// <summary>
+    /// Error code from the screenshot service, when available.
+    /// </summary>
+    public string? ErrorCode { get; init; }
+
+    /// <summary>
     /// Creates a success result.
     /// </summary>
     public static AnnotatedScreenshotResult CreateSuccess(
@@ -88,10 +93,11 @@ public sealed record AnnotatedScreenshotResult
     /// <summary>
     /// Creates a failure result.
     /// </summary>
-    public static AnnotatedScreenshotResult CreateFailure(string errorMessage) => new()
+    public static AnnotatedScreenshotResult CreateFailure(string errorMessage, string? errorCode = null) => new()
     {
         Success = false,
         ErrorMessage = errorMessage,
+        ErrorCode = errorCode,
         ElementCount = 0
     };
 }

@@ -50,7 +50,7 @@ public static partial class ScreenshotControlTool
     /// The list_monitors action returns each monitor's displayNumber (matches Windows Settings),
     /// isPrimary flag, effectiveDpi/scale (e.g. 1.5 = 150%), orientation, and workArea (the desktop
     /// minus the taskbar) - useful for DPI-aware capture and for placing windows clear of the taskbar.
-    /// Respects secure desktop (UAC/lock screen) restrictions.
+    /// Plain and annotated captures report disconnected sessions and secure desktop (UAC/lock screen) restrictions.
     /// </remarks>
     /// <param name="action">The action to perform. Valid values: 'capture' (take screenshot), 'list_monitors' (enumerate displays). Default: 'capture'.</param>
     /// <param name="annotate">Overlay numbered labels on interactive elements and return element list. Use this when you need to discover UI elements before interacting.</param>
@@ -174,7 +174,7 @@ public static partial class ScreenshotControlTool
                 // Default: don't include image for annotated screenshots (element metadata is sufficient)
                 // This saves ~100K+ tokens per screenshot
                 var shouldIncludeImage = includeImage;
-                return await CaptureAnnotatedAsync(windowHandle, parsedImageFormat, parsedQuality, parsedOutputMode, outputPath, shouldIncludeImage, cancellationToken);
+                return await CaptureAnnotatedAsync(WindowsToolsBase.AnnotatedScreenshotService, windowHandle, parsedImageFormat, parsedQuality, parsedOutputMode, outputPath, shouldIncludeImage, cancellationToken);
             }
 
             // Build request with all parameters
@@ -281,7 +281,8 @@ public static partial class ScreenshotControlTool
     /// <summary>
     /// Captures an annotated screenshot with numbered element labels.
     /// </summary>
-    private static async Task<CallToolResult> CaptureAnnotatedAsync(
+    internal static async Task<CallToolResult> CaptureAnnotatedAsync(
+        Capture.AnnotatedScreenshotService service,
         string? windowHandle,
         Models.ImageFormat? imageFormat,
         int quality,
@@ -291,7 +292,7 @@ public static partial class ScreenshotControlTool
         CancellationToken cancellationToken)
     {
         var format = imageFormat ?? DefaultImageFormat;
-        var result = await WindowsToolsBase.AnnotatedScreenshotService.CaptureAsync(
+        var result = await service.CaptureAsync(
             windowHandle,
             controlTypeFilter: null,
             maxElements: 50,
@@ -304,9 +305,12 @@ public static partial class ScreenshotControlTool
         if (!result.Success)
         {
             return ToCallToolResult(
-                ScreenshotControlResult.Error(
-                    ScreenshotErrorCode.CaptureError,
-                    result.ErrorMessage ?? "Failed to capture annotated screenshot"));
+                new ScreenshotControlResult
+                {
+                    Success = false,
+                    ErrorCode = result.ErrorCode ?? "capture_error",
+                    Message = result.ErrorMessage ?? "Failed to capture annotated screenshot"
+                });
         }
 
         // Save to file if outputPath or outputMode is file
