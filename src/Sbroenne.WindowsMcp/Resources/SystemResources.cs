@@ -330,6 +330,7 @@ public sealed class SystemResources
             | `invalid_window_handle` | Handle is stale. Re-run `window_management(action='find')` to get fresh handle. |
             | `monitor_not_found` | Use `list_monitors` action to see available monitor indices. |
             | `region_out_of_bounds` | Verify region coordinates with `list_monitors` action. |
+            | `session_disconnected` | Plain and annotated captures cannot run because the Windows session is disconnected (for example a closed Remote Desktop window). Reconnect to the session and retry. |
 
             ## Common Patterns
 

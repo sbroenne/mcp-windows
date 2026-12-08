@@ -10,6 +10,7 @@ public sealed class ScreenshotService
 {
     private readonly MonitorService _monitorService;
     private readonly Automation.SecureDesktopDetector _secureDesktopDetector;
+    private readonly Automation.SessionConnectionDetector _sessionConnectionDetector;
     private readonly ImageProcessor _imageProcessor;
 
     /// <summary>
@@ -18,13 +19,16 @@ public sealed class ScreenshotService
     /// <param name="monitorService">The monitor enumeration service.</param>
     /// <param name="secureDesktopDetector">The secure desktop detector.</param>
     /// <param name="imageProcessor">The image processor for scaling and encoding.</param>
+    /// <param name="sessionConnectionDetector">The session connection detector; defaults to the real one.</param>
     public ScreenshotService(
         MonitorService monitorService,
         Automation.SecureDesktopDetector secureDesktopDetector,
-        ImageProcessor imageProcessor)
+        ImageProcessor imageProcessor,
+        Automation.SessionConnectionDetector? sessionConnectionDetector = null)
     {
         _monitorService = monitorService;
         _secureDesktopDetector = secureDesktopDetector;
+        _sessionConnectionDetector = sessionConnectionDetector ?? new Automation.SessionConnectionDetector();
         _imageProcessor = imageProcessor;
     }
 
@@ -44,12 +48,9 @@ public sealed class ScreenshotService
                 return HandleListMonitors();
             }
 
-            // Check for secure desktop before any capture operation
-            if (_secureDesktopDetector.IsSecureDesktopActive())
+            if (GetCaptureAvailabilityError() is { } availabilityError)
             {
-                return ScreenshotControlResult.Error(
-                    ScreenshotErrorCode.SecureDesktopActive,
-                    "Cannot capture screenshot while secure desktop (UAC/lock screen) is active");
+                return availabilityError;
             }
 
             // Route to appropriate capture method
@@ -81,6 +82,23 @@ public sealed class ScreenshotService
                 ScreenshotErrorCode.CaptureError,
                 $"Screenshot capture failed: {ex.Message}");
         }
+    }
+
+    internal ScreenshotControlResult? GetCaptureAvailabilityError()
+    {
+        // A disconnected session can also look like a secure desktop. Check it first.
+        if (_sessionConnectionDetector.IsSessionDisconnected())
+        {
+            return ScreenshotControlResult.Error(
+                ScreenshotErrorCode.SessionDisconnected,
+                "This Windows session is disconnected (for example a closed Remote Desktop window), so it has no display to capture. Reconnect to the session and try again.");
+        }
+
+        return _secureDesktopDetector.IsSecureDesktopActive()
+            ? ScreenshotControlResult.Error(
+                ScreenshotErrorCode.SecureDesktopActive,
+                "Cannot capture screenshot while secure desktop (UAC/lock screen) is active")
+            : null;
     }
 
     /// <summary>

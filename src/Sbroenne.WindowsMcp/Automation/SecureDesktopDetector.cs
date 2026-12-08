@@ -18,7 +18,7 @@ namespace Sbroenne.WindowsMcp.Automation;
 public class SecureDesktopDetector
 {
     /// <inheritdoc/>
-    public bool IsSecureDesktopActive()
+    public virtual bool IsSecureDesktopActive()
     {
         // Try to open the input desktop with read-only access first.
         // This is less restrictive than DESKTOP_SWITCHDESKTOP and works in most contexts.
