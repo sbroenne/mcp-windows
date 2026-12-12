@@ -996,6 +996,7 @@ For simple screenshots without element discovery:
 - **Easy targeting** - Use `window_management(action='find', title='...')` to get a handle, then pass to `screenshot_control`
 - **Capture any monitor** - Screenshot any connected display by index
 - **Capture windows** - Screenshot a per-monitor DPI-aware window, even if partially obscured. If its DPI mode is unsupported or window capture fails, an error is returned instead of pixels from other windows. Use region capture explicitly for visible screen pixels.
+- **Capture the desktop window** - The Windows desktop handle captures visible screen pixels within its bounds, including application windows.
 - **Capture regions** - Screenshot an arbitrary rectangular area
 - **Capture all monitors** - Composite screenshot of entire virtual desktop
 - **Format options** - JPEG (default) or PNG with configurable quality (1-100)

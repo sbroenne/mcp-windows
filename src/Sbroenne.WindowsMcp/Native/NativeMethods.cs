@@ -78,6 +78,12 @@ internal static partial class NativeMethods
     internal static partial nint GetWindow(nint hWnd, uint uCmd);
 
     /// <summary>
+    /// Retrieves the desktop window, which covers the screen.
+    /// </summary>
+    [LibraryImport("user32.dll")]
+    internal static partial nint GetDesktopWindow();
+
+    /// <summary>
     /// Retrieves the thread and process IDs for the specified window.
     /// </summary>
     /// <param name="hWnd">Handle to the window.</param>

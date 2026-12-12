@@ -53,6 +53,7 @@ public static partial class ScreenshotControlTool
     /// Plain and annotated captures report disconnected sessions and secure desktop (UAC/lock screen) restrictions.
     /// Window capture requires a per-monitor DPI-aware window. Unsupported DPI modes or failed window capture
     /// return an error, not screen pixels from a covering window. Use region capture explicitly for visible screen pixels.
+    /// The Windows desktop handle is a screen target and captures its visible screen pixels.
     /// </remarks>
     /// <param name="action">The action to perform. Valid values: 'capture' (take screenshot), 'list_monitors' (enumerate displays). Default: 'capture'.</param>
     /// <param name="annotate">Overlay numbered labels on interactive elements and return element list. Use this when you need to discover UI elements before interacting.</param>

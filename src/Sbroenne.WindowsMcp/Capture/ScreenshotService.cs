@@ -278,6 +278,14 @@ public sealed class ScreenshotService
 
         cancellationToken.ThrowIfCancellationRequested();
 
+        // The desktop handle requests screen content, not one application's pixels.
+        // PrintWindow cannot render it; only this exact handle uses screen capture.
+        if (windowHandle == NativeMethods.GetDesktopWindow())
+        {
+            return CaptureRegionInternalAsync(
+                new CaptureRegion(windowRect.Left, windowRect.Top, width, height), request, cancellationToken);
+        }
+
         var windowDpiContext = NativeMethods.GetWindowDpiAwarenessContext(windowHandle);
         var windowDpiAwareness = windowDpiContext != 0
             ? NativeMethods.GetAwarenessFromDpiAwarenessContext(windowDpiContext)
