@@ -135,7 +135,7 @@ public sealed class WindowAutomationIdTests(UITestHarnessFixture fixture)
 
         var result = await WindowManagementTool.ExecuteAsync(
             action: Enum.Parse<WindowAction>(action == "wait_for" ? "WaitFor" : action, ignoreCase: true),
-            handle: null, title: title, processName: null, filter: title, regex: false,
+            handle: null, title: title, processName: null, processId: null, filter: title, regex: false,
             includeAllDesktops: false, x: null, y: null, width: null, height: null,
             timeoutMs: 2000, target: null, monitorIndex: null, state: null,
             excludeTitle: null, discardChanges: false, cancellationToken: CancellationToken.None);
