@@ -39,7 +39,7 @@ public sealed class ScreenshotAllMonitorsTests
 
         // Assert
         Assert.True(result.Success, $"Capture failed: {result.Message}");
-        Assert.Equal("success", result.ErrorCode);
+        Assert.Null(result.ErrorCode);
         Assert.Equal(virtualBounds.Width, result.Width);
         Assert.Equal(virtualBounds.Height, result.Height);
     }
