@@ -5,6 +5,33 @@ namespace Sbroenne.WindowsMcp.Tests.Unit;
 public sealed class CliCommandValidationTests
 {
     [Theory]
+    [InlineData("window", "list", null)]
+    [InlineData("window", "list", "")]
+    [InlineData("window", "list", "abc")]
+    [InlineData("window", "list", "2147483648")]
+    [InlineData("window", "find", "abc")]
+    [InlineData("window-management", "find", "abc")]
+    [InlineData("window", "list", "0")]
+    [InlineData("window", "list", "-1")]
+    public async Task Window_InvalidProcessId_ReturnsUsageBeforeDispatch(string group, string action, string? pid)
+    {
+        var arguments = new List<string> { group, action, "--title", "Editor", "--pid" };
+        if (pid is not null)
+        {
+            arguments.Add(pid);
+        }
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = await CommandDispatcher.DispatchAsync(
+            ParsedArgs.Parse([.. arguments]), output, error, CancellationToken.None);
+
+        Assert.Equal(2, code);
+        Assert.Empty(output.ToString());
+        Assert.Contains("--pid", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("macro")]
     [InlineData("ui-macro")]
     public async Task RetiredMacro_ReturnsUnknownCommand(string group)

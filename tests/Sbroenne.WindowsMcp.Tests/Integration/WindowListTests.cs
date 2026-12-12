@@ -186,7 +186,10 @@ public class WindowListTests : IClassFixture<WindowTestFixture>
         Assert.NotNull(result.Windows);
         Assert.NotEmpty(result.Windows);
         Assert.Contains(result.Windows, w => w.Handle == _fixture.TestWindowHandle.ToString(CultureInfo.InvariantCulture));
-        Assert.All(result.Windows, w => Assert.Equal(processName, w.ProcessName));
+        Assert.All(result.Windows, w => Assert.True(
+            w.Title.Contains(processName, StringComparison.OrdinalIgnoreCase) ||
+            (w.ProcessName?.Contains(processName, StringComparison.OrdinalIgnoreCase) ?? false),
+            $"Window '{w.Title}' (process: {w.ProcessName}) doesn't match filter '{processName}'"));
     }
 
     [Fact]

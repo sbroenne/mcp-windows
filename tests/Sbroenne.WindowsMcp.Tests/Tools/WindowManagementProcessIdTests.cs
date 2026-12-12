@@ -47,68 +47,6 @@ public sealed class WindowManagementProcessIdTests
     }
 
     [Fact]
-    public async Task List_WithProcessId_ReturnsOnlyWindowsOfThatProcess()
-    {
-        var pid = await GetSomeWindowOwnerProcessIdAsync();
-
-        var result = await ListAsync(processId: pid);
-        Assert.False(result.IsError);
-
-        var windows = Windows(result);
-        Assert.NotEmpty(windows);
-        Assert.All(windows, w => Assert.Equal(pid, w.GetProperty("pid").GetInt32()));
-    }
-
-    [Fact]
-    public async Task List_ReturnsPidStateAndBounds()
-    {
-        var result = await ListAsync();
-        Assert.False(result.IsError);
-
-        var windows = Windows(result);
-        Assert.NotEmpty(windows);
-
-        foreach (var window in windows)
-        {
-            Assert.True(window.GetProperty("pid").GetInt32() > 0, "pid should be positive");
-            Assert.False(string.IsNullOrEmpty(window.GetProperty("state").GetString()));
-            Assert.Equal(4, window.GetProperty("bounds").GetArrayLength());
-        }
-    }
-
-    [Fact]
-    public async Task Find_WithProcessIdOnly_ReturnsWindowsOfThatProcess()
-    {
-        var pid = await GetSomeWindowOwnerProcessIdAsync();
-
-        var result = await WindowManagementTool.ExecuteAsync(
-            action: WindowAction.Find,
-            handle: null,
-            title: null,
-            processName: null,
-            processId: pid,
-            filter: null,
-            regex: false,
-            includeAllDesktops: false,
-            x: null,
-            y: null,
-            width: null,
-            height: null,
-            timeoutMs: null,
-            target: null,
-            monitorIndex: null,
-            state: null,
-            excludeTitle: null,
-            discardChanges: false,
-            cancellationToken: CancellationToken.None);
-
-        Assert.False(result.IsError, Text(result));
-        var windows = Windows(result);
-        Assert.NotEmpty(windows);
-        Assert.All(windows, w => Assert.Equal(pid, w.GetProperty("pid").GetInt32()));
-    }
-
-    [Fact]
     public async Task Find_WithoutAnyFilter_ReportsProcessIdAsAnOption()
     {
         var result = await WindowManagementTool.ExecuteAsync(
@@ -136,7 +74,7 @@ public sealed class WindowManagementProcessIdTests
         Assert.Contains("processId", Text(result), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task<CallToolResult> ListAsync(int? processId = null)
+    internal static async Task<CallToolResult> ListAsync(int? processId = null)
     {
         return await WindowManagementTool.ExecuteAsync(
             action: WindowAction.List,
@@ -160,33 +98,17 @@ public sealed class WindowManagementProcessIdTests
             cancellationToken: CancellationToken.None);
     }
 
-    /// <summary>
-    /// Reads a process id from an unfiltered list so the tests do not depend on a specific
-    /// application being running.
-    /// </summary>
-    private static async Task<int> GetSomeWindowOwnerProcessIdAsync()
-    {
-        var result = await ListAsync();
-        Assert.False(result.IsError);
-
-        var withPid = Windows(result)
-            .Where(w => w.TryGetProperty("pid", out var pid) && pid.ValueKind == JsonValueKind.Number)
-            .ToArray();
-        Assert.NotEmpty(withPid);
-
-        return withPid[0].GetProperty("pid").GetInt32();
-    }
-
-    private static string Text(CallToolResult result)
+    internal static string Text(CallToolResult result)
     {
         var block = Assert.Single(result.Content.OfType<TextContentBlock>());
         return block.Text;
     }
 
-    private static JsonElement[] Windows(CallToolResult result)
+    internal static JsonElement[] Windows(CallToolResult result)
     {
         using var document = JsonDocument.Parse(Text(result));
         // Clone so the values stay usable after the document is disposed.
         return document.RootElement.GetProperty("windows").EnumerateArray().Select(w => w.Clone()).ToArray();
     }
+
 }

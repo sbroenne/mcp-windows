@@ -119,6 +119,12 @@ internal static class CommandDispatcher
 
     private static async Task<int> WindowAsync(ParsedArgs a, CancellationToken ct)
     {
+        var processId = a.GetInt("pid");
+        if (a.Has("pid") && (processId is null or <= 0))
+        {
+            return Emit.Usage("--pid requires a positive process ID.");
+        }
+
         if (!EnumHelper.TryParse<WindowAction>(a.Action, out var action))
         {
             return Emit.Usage(
@@ -130,7 +136,7 @@ internal static class CommandDispatcher
             a.GetString("handle", "window"),
             a.GetString("title"),
             a.GetString("process", "process-name"),
-            a.GetInt("pid"),
+            processId,
             a.GetString("filter"),
             a.GetBool("regex"),
             a.GetFlag("include-all-desktops", "all-desktops"),

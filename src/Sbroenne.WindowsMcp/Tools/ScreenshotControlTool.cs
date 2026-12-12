@@ -51,6 +51,8 @@ public static partial class ScreenshotControlTool
     /// isPrimary flag, effectiveDpi/scale (e.g. 1.5 = 150%), orientation, and workArea (the desktop
     /// minus the taskbar) - useful for DPI-aware capture and for placing windows clear of the taskbar.
     /// Plain and annotated captures report disconnected sessions and secure desktop (UAC/lock screen) restrictions.
+    /// Window capture requires a per-monitor DPI-aware window. Unsupported DPI modes or failed window capture
+    /// return an error, not screen pixels from a covering window. Use region capture explicitly for visible screen pixels.
     /// </remarks>
     /// <param name="action">The action to perform. Valid values: 'capture' (take screenshot), 'list_monitors' (enumerate displays). Default: 'capture'.</param>
     /// <param name="annotate">Overlay numbered labels on interactive elements and return element list. Use this when you need to discover UI elements before interacting.</param>
