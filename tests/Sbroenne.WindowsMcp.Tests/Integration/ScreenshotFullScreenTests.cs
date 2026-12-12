@@ -35,7 +35,7 @@ public sealed class ScreenshotFullScreenTests
 
         // Assert
         Assert.True(result.Success, $"Capture failed: {result.Message}");
-        Assert.Equal("success", result.ErrorCode);
+        Assert.Null(result.ErrorCode);
         Assert.NotNull(result.ImageData);
         Assert.NotEmpty(result.ImageData);
     }

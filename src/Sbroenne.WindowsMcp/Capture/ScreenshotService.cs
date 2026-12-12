@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Sbroenne.WindowsMcp.Native;
 
 namespace Sbroenne.WindowsMcp.Capture;
@@ -229,6 +231,7 @@ public sealed class ScreenshotService
                 "Valid window_handle (decimal string) is required for window capture"));
         }
 
+        using var dpiAwarenessScope = new PerMonitorDpiAwarenessScope();
 
         // Check if window exists
         if (!NativeMethods.IsWindow(windowHandle))
@@ -272,30 +275,47 @@ public sealed class ScreenshotService
                 $"Window has invalid dimensions: {width}x{height}"));
         }
 
+
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Try PrintWindow first (can capture occluded windows)
-        var result = CaptureWindowUsingPrintWindow(windowHandle, width, height, request, windowRect);
-        if (result.Success)
+        // The desktop handle requests screen content, not one application's pixels.
+        // PrintWindow cannot render it; only this exact handle uses screen capture.
+        if (windowHandle == NativeMethods.GetDesktopWindow())
         {
-            return Task.FromResult(result);
+            return CaptureRegionInternalAsync(
+                new CaptureRegion(windowRect.Left, windowRect.Top, width, height), request, cancellationToken);
         }
 
-        // Fallback to screen region capture (works when PrintWindow fails, but window must be visible)
-        var region = new CaptureRegion(windowRect.Left, windowRect.Top, width, height);
-        return CaptureRegionInternalAsync(region, request, cancellationToken);
+        var windowDpiContext = NativeMethods.GetWindowDpiAwarenessContext(windowHandle);
+        var windowDpiAwareness = windowDpiContext != 0
+            ? NativeMethods.GetAwarenessFromDpiAwarenessContext(windowDpiContext)
+            : -1;
+
+        return Task.FromResult(CaptureWindowUsingPrintWindow(
+            windowHandle, width, height, request, windowRect, windowDpiAwareness));
     }
 
     /// <summary>
     /// Captures a window using PrintWindow API.
     /// </summary>
-    private ScreenshotControlResult CaptureWindowUsingPrintWindow(
+    internal ScreenshotControlResult CaptureWindowUsingPrintWindow(
         IntPtr windowHandle,
         int width,
         int height,
         ScreenshotControlRequest request,
-        RECT windowRect)
+        RECT windowRect,
+        int windowDpiAwareness)
     {
+        // Other DPI modes can render only part of the bitmap. Screen pixels cannot
+        // replace a window capture because another window may cover the target.
+        if (windowDpiAwareness != NativeConstants.DPI_AWARENESS_PER_MONITOR_AWARE)
+        {
+            return ScreenshotControlResult.Error(
+                ScreenshotErrorCode.CaptureError,
+                "Window capture is unavailable for this window's DPI mode. " +
+                "Use target='region' for visible screen pixels, which may include other windows.");
+        }
+
         const uint PW_RENDERFULLCONTENT = 0x00000002;
 
         try
@@ -634,6 +654,40 @@ public sealed class ScreenshotService
         catch
         {
             // Cursor capture is optional; ignore failures
+        }
+    }
+
+    private sealed class PerMonitorDpiAwarenessScope : IDisposable
+    {
+        private readonly nint _previousContext;
+        private bool _disposed;
+
+        public PerMonitorDpiAwarenessScope()
+        {
+            _previousContext = NativeMethods.SetThreadDpiAwarenessContext(
+                new nint(NativeConstants.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2));
+            if (_previousContext == 0)
+            {
+                throw new Win32Exception(
+                    Marshal.GetLastWin32Error(),
+                    "Failed to set the screenshot thread to per-monitor DPI awareness.");
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (NativeMethods.SetThreadDpiAwarenessContext(_previousContext) == 0)
+            {
+                throw new Win32Exception(
+                    Marshal.GetLastWin32Error(),
+                    "Failed to restore the screenshot thread DPI awareness context.");
+            }
         }
     }
 }

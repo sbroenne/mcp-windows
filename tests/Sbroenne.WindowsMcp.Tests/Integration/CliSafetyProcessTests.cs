@@ -19,6 +19,20 @@ public sealed class CliSafetyProcessTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("list", "--pid")]
+    [InlineData("list", "--pid=")]
+    [InlineData("list", "--pid=abc")]
+    [InlineData("find", "--pid=2147483648")]
+    public async Task Window_InvalidProcessId_ReturnsUsage(string action, string option)
+    {
+        var result = await RunAsync(["window", action, "--title", "Editor", option]);
+
+        Assert.Equal(2, result.Code);
+        Assert.Empty(result.Stdout);
+        Assert.Contains("--pid", result.Stderr, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("args")]
     [InlineData("arguments")]
     public async Task App_EqualsArguments_AreRecordedExactlyByLocalChild(string option)
