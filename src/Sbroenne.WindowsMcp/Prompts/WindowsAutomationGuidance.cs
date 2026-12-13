@@ -50,6 +50,7 @@ public static class WindowsAutomationGuidance
         "### 3. KEYBOARD\n" +
         "keyboard_control(windowHandle='<handle>', action='press', key='s', modifiers='ctrl') - hotkeys\n" +
         "keyboard_control(windowHandle='<handle>', action='type', text='...') - raw text input\n\n" +
+        "key_up and release_all release held keys without activating a live window; windowHandle remains required but its value is ignored for these actions.\n\n" +
         "### 4. MOUSE OPERATIONS (Canvas/Drawing)\n" +
         "**CRITICAL: Never guess coordinates. Discover them first:**\n" +
         "1. ui_find(...) → returns bounding rectangles and click coordinates for elements\n" +

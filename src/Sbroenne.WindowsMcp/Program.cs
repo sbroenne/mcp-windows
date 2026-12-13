@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 using Sbroenne.WindowsMcp.Catalog;
+using Sbroenne.WindowsMcp.Input;
 using Sbroenne.WindowsMcp.Prompts;
 using Sbroenne.WindowsMcp.Resources;
 using Sbroenne.WindowsMcp.Tools;
@@ -50,6 +51,9 @@ if (args.Length > 0 && (args[0] == "--version" || args[0] == "-v"))
 }
 
 var builder = Host.CreateApplicationBuilder(ServerHostSettings.Create(args));
+
+builder.Services.AddSingleton<IHostedService>(
+    _ => new KeyboardInputCleanupHostedService(() => WindowsToolsBase.KeyboardInputService));
 
 // Configure logging to stderr for MCP protocol compliance (stdout is reserved for MCP)
 // Only log warnings and errors to avoid noise in VS Code output panel

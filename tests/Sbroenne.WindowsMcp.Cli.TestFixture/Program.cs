@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Sbroenne.WindowsMcp.Cli.TestFixture;
@@ -23,6 +25,36 @@ internal static class Program
 
     private static int Run(string[] args)
     {
+        if (args is ["--hold-key-and-exit", var key])
+        {
+            var assemblyPath = Path.Combine(AppContext.BaseDirectory, "Sbroenne.WindowsMcp.dll");
+            var assembly = Assembly.LoadFrom(assemblyPath);
+            var serviceType = assembly.GetType("Sbroenne.WindowsMcp.Input.KeyboardInputService", throwOnError: true)!;
+            var service = Activator.CreateInstance(serviceType)!;
+            var keyDown = serviceType.GetMethod("KeyDownAsync", [typeof(string), typeof(CancellationToken)])!;
+            var operation = (Task)keyDown.Invoke(service, [key, CancellationToken.None])!;
+            operation.GetAwaiter().GetResult();
+            var result = operation.GetType().GetProperty("Result")!.GetValue(operation)!;
+            var success = (bool)result.GetType().GetProperty("Success")!.GetValue(result)!;
+            if (!success)
+            {
+                Console.Error.WriteLine(result.GetType().GetProperty("Error")!.GetValue(result));
+                return 3;
+            }
+
+            const int virtualKeyCode = 0x87;
+            if ((GetAsyncKeyState(virtualKeyCode) & 0x8000) == 0)
+            {
+                Console.Error.WriteLine("Key-down was not visible in the Windows keyboard state.");
+                return 4;
+            }
+
+            Console.WriteLine("held");
+            Console.Out.Flush();
+            Environment.Exit(0);
+            return 0;
+        }
+
         if (args is ["--handoff-primary", var failureDirectory, var failureCount, "--fail-on-tick"])
         {
             return RunReceiver(failureDirectory, int.Parse(failureCount, CultureInfo.InvariantCulture), failOnTick: true);
@@ -93,6 +125,9 @@ internal static class Program
         Application.Run(window);
         return 0;
     }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKeyCode);
 
     private static int RunReceiver(string directory, int count, bool untitled = false, bool failOnTick = false)
     {
