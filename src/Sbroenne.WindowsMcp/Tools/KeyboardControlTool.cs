@@ -16,7 +16,8 @@ public static partial class KeyboardControlTool
 {
     /// <summary>
     /// For supported Save As dialogs, file_save can fill the filename and click Save. Inspect and answer remaining prompts explicitly.
-    /// Sends keyboard input to a specific window. The window is activated before input is sent.
+    /// Sends keyboard input to a specific window. The window is activated before input is sent,
+    /// except that key_up and release_all do not require a live target window.
     /// Best for: typing text, hotkeys (key='s', modifiers='ctrl'), special keys.
     /// For typing into a specific UI element by name/automationId, use ui_type instead.
     /// Keywords: keyboard, type, press key, hotkey, shortcut, key combination, ctrl, alt, shift,
@@ -25,7 +26,7 @@ public static partial class KeyboardControlTool
     /// <remarks>
     /// Supports type (text), press (key), key_down, key_up, sequence, release_all, get_keyboard_layout, and wait_for_idle actions. WARNING: Do NOT put modifiers in the 'key' parameter (e.g., 'Ctrl+S' is WRONG). Use key='s', modifiers='ctrl'. ⚠️ FOR SAVE: Use file_save tool - it handles Save As dialogs!
     /// </remarks>
-    /// <param name="windowHandle">Window handle as decimal string (from app() or window_management 'find'). REQUIRED - ensures input goes to the correct window.</param>
+    /// <param name="windowHandle">Window handle as decimal string (from app() or window_management 'find'). REQUIRED; ignored by key_up and release_all.</param>
     /// <param name="action">The keyboard action: type, press, key_down, key_up, sequence, release_all, get_keyboard_layout, or wait_for_idle.</param>
     /// <param name="text">Text to type (required for type action). Uses paced input, with per-character acknowledgement in supported live-text editors. Other controls return an observation warning: read back the result. The timeout includes pacing time; cancellation can leave partial text.</param>
     /// <param name="key">The MAIN key to press (for press, key_down, key_up actions). Examples: enter, tab, escape, f1, a, s, c, v, copilot. For Ctrl+S, this is 's' (not 'ctrl').</param>
@@ -54,7 +55,8 @@ public static partial class KeyboardControlTool
             : WindowsToolsBase.TimeoutMs;
         try
         {
-            // Validate windowHandle is provided
+            var releasesKeys = action is KeyboardAction.KeyUp or KeyboardAction.ReleaseAll;
+            var handle = IntPtr.Zero;
             if (string.IsNullOrWhiteSpace(windowHandle))
             {
                 return ToCallToolResult(
@@ -63,43 +65,47 @@ public static partial class KeyboardControlTool
                         "windowHandle is required. Get it from app() or window_management(action='find')."));
             }
 
-            // Parse windowHandle
-            if (!long.TryParse(windowHandle, out var handleValue) || handleValue == 0)
+            if (!releasesKeys)
             {
-                return ToCallToolResult(
-                    KeyboardControlResult.CreateFailure(
-                        KeyboardControlErrorCode.InvalidAction,
-                        $"Invalid windowHandle '{windowHandle}'. Must be a non-zero decimal number from app() or window_management."));
-            }
+                if (!long.TryParse(windowHandle, out var handleValue) || handleValue == 0)
+                {
+                    return ToCallToolResult(
+                        KeyboardControlResult.CreateFailure(
+                            KeyboardControlErrorCode.InvalidAction,
+                            $"Invalid windowHandle '{windowHandle}'. Must be a non-zero decimal number from app() or window_management."));
+                }
 
-            var handle = new IntPtr(handleValue);
+                handle = new IntPtr(handleValue);
+            }
 
             // Text pacing is additional to the configured operation budget.
             using var timeoutCts = new CancellationTokenSource(timeoutMs);
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
             var linkedToken = linkedCts.Token;
 
-            // Activate the target window before sending keyboard input
-            var activationResult = await WindowsToolsBase.WindowService.ActivateWindowAsync(handle, linkedToken);
-            if (!activationResult.Success)
+            if (!releasesKeys)
             {
-                return ToCallToolResult(
-                    KeyboardControlResult.CreateFailure(
-                        KeyboardControlErrorCode.WrongTargetWindow,
-                        $"Failed to activate window {windowHandle}: {activationResult.Error}"));
-            }
+                var activationResult = await WindowsToolsBase.WindowService.ActivateWindowAsync(handle, linkedToken);
+                if (!activationResult.Success)
+                {
+                    return ToCallToolResult(
+                        KeyboardControlResult.CreateFailure(
+                            KeyboardControlErrorCode.WrongTargetWindow,
+                            $"Failed to activate window {windowHandle}: {activationResult.Error}"));
+                }
 
-            var activated = await DeterministicWait.UntilAsync(
-                () => NativeMethods.GetForegroundWindow() == handle,
-                TimeSpan.FromMilliseconds(500),
-                TimeSpan.FromMilliseconds(25),
-                cancellationToken: linkedToken);
-            if (!activated)
-            {
-                return ToCallToolResult(
-                    KeyboardControlResult.CreateFailure(
-                        KeyboardControlErrorCode.WrongTargetWindow,
-                        $"Window {windowHandle} did not become the foreground window."));
+                var activated = await DeterministicWait.UntilAsync(
+                    () => NativeMethods.GetForegroundWindow() == handle,
+                    TimeSpan.FromMilliseconds(500),
+                    TimeSpan.FromMilliseconds(25),
+                    cancellationToken: linkedToken);
+                if (!activated)
+                {
+                    return ToCallToolResult(
+                        KeyboardControlResult.CreateFailure(
+                            KeyboardControlErrorCode.WrongTargetWindow,
+                            $"Window {windowHandle} did not become the foreground window."));
+                }
             }
 
             KeyboardControlResult operationResult;
@@ -119,7 +125,7 @@ public static partial class KeyboardControlTool
                     break;
 
                 case KeyboardAction.KeyUp:
-                    operationResult = await HandleKeyUpAsync(key, handle, linkedToken);
+                    operationResult = await HandleKeyUpAsync(key, linkedToken);
                     break;
 
                 case KeyboardAction.Sequence:
@@ -146,7 +152,8 @@ public static partial class KeyboardControlTool
             }
 
             // For successful operations that send input, attach the target window info
-            if (operationResult.Success && action != KeyboardAction.GetKeyboardLayout && action != KeyboardAction.WaitForIdle)
+            if (operationResult.Success &&
+                action is not (KeyboardAction.GetKeyboardLayout or KeyboardAction.WaitForIdle or KeyboardAction.KeyUp or KeyboardAction.ReleaseAll))
             {
                 operationResult = await AttachTargetWindowInfoAsync(operationResult, linkedToken);
             }
@@ -340,7 +347,6 @@ public static partial class KeyboardControlTool
 
     private static async Task<KeyboardControlResult> HandleKeyUpAsync(
         string? key,
-        nint expectedForegroundWindow,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(key))
@@ -352,7 +358,6 @@ public static partial class KeyboardControlTool
 
         return await WindowsToolsBase.KeyboardInputService.KeyUpAsync(
             key,
-            expectedForegroundWindow,
             cancellationToken);
     }
 

@@ -26,8 +26,10 @@ public sealed class KeyboardInputService : IDisposable
     private readonly int _chunkDelayMs;
     private readonly HeldKeyTracker _heldKeyTracker;
     private readonly ModifierKeyManager _modifierKeyManager;
+    private readonly Func<uint, INPUT[], uint>? _sendInput;
     private readonly Lazy<KeyboardTextObserver> _textObserver = new(() => new KeyboardTextObserver());
     private bool _disposed;
+    private int _processExitCleanupRegistered;
 
     internal static int GetTextTimeoutMs(int textLength, int operationTimeoutMs) =>
         // Allow for pacing and timer scheduling without consuming the normal operation budget.
@@ -48,11 +50,25 @@ public sealed class KeyboardInputService : IDisposable
     /// <param name="interKeyDelayMs">Inter-key delay in milliseconds.</param>
     /// <param name="chunkDelayMs">Delay between text chunks in milliseconds.</param>
     public KeyboardInputService(int interKeyDelayMs, int chunkDelayMs)
+        : this(interKeyDelayMs, chunkDelayMs, null)
+    {
+    }
+
+    internal KeyboardInputService(Func<uint, INPUT[], uint> sendInput)
+        : this(DefaultInterKeyDelayMs, DefaultChunkDelayMs, sendInput)
+    {
+    }
+
+    private KeyboardInputService(
+        int interKeyDelayMs,
+        int chunkDelayMs,
+        Func<uint, INPUT[], uint>? sendInput)
     {
         _interKeyDelayMs = interKeyDelayMs;
         _chunkDelayMs = chunkDelayMs;
         _heldKeyTracker = new HeldKeyTracker();
         _modifierKeyManager = new ModifierKeyManager();
+        _sendInput = sendInput;
     }
 
     /// <inheritdoc />
@@ -552,6 +568,26 @@ public sealed class KeyboardInputService : IDisposable
             (foregroundRoot != IntPtr.Zero ? foregroundRoot : foreground);
     }
 
+    private uint SendInput(uint count, INPUT[] inputs) =>
+        _sendInput?.Invoke(count, inputs) ?? NativeMethods.SendInput(count, inputs, INPUT.Size);
+
+    private void RegisterProcessExitCleanup()
+    {
+        if (Interlocked.Exchange(ref _processExitCleanupRegistered, 1) == 0)
+        {
+            AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
+        }
+    }
+
+    internal void OnProcessExit(object? sender, EventArgs e)
+    {
+        var result = ReleaseAllKeysAsync(CancellationToken.None).GetAwaiter().GetResult();
+        if (!result.Success)
+        {
+            Console.Error.WriteLine($"Failed to release held keys at process exit: {result.Error}");
+        }
+    }
+
     /// <inheritdoc />
     public Task<KeyboardControlResult> KeyDownAsync(
         string keyName,
@@ -611,7 +647,7 @@ public sealed class KeyboardInputService : IDisposable
                 "The foreground window changed before the key-down event was sent."));
         }
 
-        var result = NativeMethods.SendInput(1, inputs, INPUT.Size);
+        var result = SendInput(1, inputs);
 
         if (result != 1)
         {
@@ -624,6 +660,7 @@ public sealed class KeyboardInputService : IDisposable
 
         // Track the held key
         _heldKeyTracker.TrackKeyDown(normalizedKeyName, virtualKeyCode, isExtended);
+        RegisterProcessExitCleanup();
         var heldKeys = _heldKeyTracker.GetHeldKeyNames();
 
         return Task.FromResult(KeyboardControlResult.CreateKeyDownSuccess(normalizedKeyName, heldKeys));
@@ -633,17 +670,16 @@ public sealed class KeyboardInputService : IDisposable
     public Task<KeyboardControlResult> KeyUpAsync(
         string keyName,
         CancellationToken cancellationToken = default) =>
-        KeyUpCoreAsync(keyName, expectedForegroundWindow: null, cancellationToken);
+        KeyUpCoreAsync(keyName, cancellationToken);
 
     internal Task<KeyboardControlResult> KeyUpAsync(
         string keyName,
-        nint expectedForegroundWindow,
+        nint _,
         CancellationToken cancellationToken = default) =>
-        KeyUpCoreAsync(keyName, expectedForegroundWindow, cancellationToken);
+        KeyUpCoreAsync(keyName, cancellationToken);
 
     private Task<KeyboardControlResult> KeyUpCoreAsync(
         string keyName,
-        nint? expectedForegroundWindow,
         CancellationToken cancellationToken)
     {
         // Validate key name
@@ -675,14 +711,7 @@ public sealed class KeyboardInputService : IDisposable
             CreateKeyboardInput((ushort)heldKeyState.VirtualKeyCode, 0, extendedFlag | NativeConstants.KEYEVENTF_KEYUP)
         };
 
-        if (!IsExpectedForegroundWindow(expectedForegroundWindow))
-        {
-            return Task.FromResult(KeyboardControlResult.CreateFailure(
-                KeyboardControlErrorCode.WrongTargetWindow,
-                "The foreground window changed before the key-up event was sent."));
-        }
-
-        var result = NativeMethods.SendInput(1, inputs, INPUT.Size);
+        var result = SendInput(1, inputs);
 
         if (result != 1)
         {
@@ -690,7 +719,10 @@ public sealed class KeyboardInputService : IDisposable
             var (errorCode, errorMessage) = MapSendInputError(error);
             return Task.FromResult(KeyboardControlResult.CreateFailure(
                 errorCode,
-                errorMessage));
+                errorMessage) with
+            {
+                HeldKeys = _heldKeyTracker.GetHeldKeyNames()
+            });
         }
 
         // Remove from held keys
@@ -710,29 +742,44 @@ public sealed class KeyboardInputService : IDisposable
             return Task.FromResult(KeyboardControlResult.CreateReleaseAllSuccess());
         }
 
-        var inputs = new List<INPUT>();
+        KeyboardControlResult? firstFailure = null;
 
         foreach (var heldKey in heldKeys)
         {
             var isExtended = VirtualKeyMapper.IsExtendedKey(heldKey.VirtualKeyCode);
             var extendedFlag = isExtended ? NativeConstants.KEYEVENTF_EXTENDEDKEY : 0u;
+            var input = new[]
+            {
+                CreateKeyboardInput(
+                    (ushort)heldKey.VirtualKeyCode,
+                    0,
+                    extendedFlag | NativeConstants.KEYEVENTF_KEYUP)
+            };
+            var result = SendInput(1, input);
 
-            inputs.Add(CreateKeyboardInput((ushort)heldKey.VirtualKeyCode, 0, extendedFlag | NativeConstants.KEYEVENTF_KEYUP));
+            if (result == 1)
+            {
+                _heldKeyTracker.TrackKeyUp(heldKey.KeyName, out _);
+                continue;
+            }
+
+            if (firstFailure is null)
+            {
+                var error = Marshal.GetLastWin32Error();
+                var (errorCode, errorMessage) = MapSendInputError(error);
+                firstFailure = KeyboardControlResult.CreateFailure(
+                    errorCode,
+                    $"{errorMessage}. Expected 1 event, sent {result}.");
+            }
         }
 
-        var inputArray = inputs.ToArray();
-        var result = NativeMethods.SendInput((uint)inputArray.Length, inputArray, INPUT.Size);
-
-        // Clear all held keys regardless of SendInput result
-        _heldKeyTracker.ReleaseAll();
-
-        if (result != inputArray.Length)
+        if (firstFailure is not null)
         {
-            var error = Marshal.GetLastWin32Error();
-            var (errorCode, errorMessage) = MapSendInputError(error);
-            return Task.FromResult(KeyboardControlResult.CreateFailure(
-                errorCode,
-                $"{errorMessage}. Expected {inputArray.Length} events, sent {result}."));
+            return Task.FromResult(firstFailure with
+            {
+                Error = $"{firstFailure.Error} Failed to release {_heldKeyTracker.Count} of {heldKeys.Count} held keys.",
+                HeldKeys = _heldKeyTracker.GetHeldKeyNames()
+            });
         }
 
         return Task.FromResult(KeyboardControlResult.CreateReleaseAllSuccess());
@@ -962,7 +1009,20 @@ public sealed class KeyboardInputService : IDisposable
     {
         if (!_disposed)
         {
-            _heldKeyTracker.Dispose();
+            var result = ReleaseAllKeysAsync(CancellationToken.None).GetAwaiter().GetResult();
+            if (result.Success)
+            {
+                _heldKeyTracker.Dispose();
+                if (Interlocked.Exchange(ref _processExitCleanupRegistered, 0) != 0)
+                {
+                    AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+                }
+            }
+            else
+            {
+                Console.Error.WriteLine($"Failed to release held keys when disposing the keyboard service: {result.Error}");
+            }
+
             if (_textObserver.IsValueCreated)
             {
                 _textObserver.Value.Dispose();

@@ -316,8 +316,6 @@ internal sealed class DaemonHost : IDisposable
     {
         if (_runtimeUsed)
         {
-            // Tracker disposal only forgets keys; emit key-up events before clearing it.
-            WindowsToolsBase.KeyboardInputService.ReleaseAllKeysAsync(CancellationToken.None).GetAwaiter().GetResult();
             WindowsToolsBase.KeyboardInputService.Dispose();
             WindowsToolsBase.UIAutomationService.Dispose();
             WindowsToolsBase.UIAutomationThread.Dispose();
